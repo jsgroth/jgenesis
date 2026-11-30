@@ -49,6 +49,7 @@ pub struct ListFilters {
     pub game_boy_color: bool,
     pub game_boy_advance: bool,
     pub pc_engine: bool,
+    pub pc_engine_cd: bool,
 }
 
 impl ListFilters {
@@ -65,6 +66,7 @@ impl ListFilters {
         game_boy_color: true,
         game_boy_advance: true,
         pc_engine: true,
+        pc_engine_cd: true,
     };
 
     pub const NONE: Self = Self {
@@ -80,6 +82,7 @@ impl ListFilters {
         game_boy_color: false,
         game_boy_advance: false,
         pc_engine: false,
+        pc_engine_cd: false,
     };
 }
 

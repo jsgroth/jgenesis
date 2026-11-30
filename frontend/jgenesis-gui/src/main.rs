@@ -278,7 +278,7 @@ fn run_no_gui(
         Console::Snes => run_snes(run_args),
         Console::GameBoy | Console::GameBoyColor => run_gb(run_args),
         Console::GameBoyAdvance => run_gba(run_args),
-        Console::PcEngine => run_pce(run_args),
+        Console::PcEngine | Console::PcEngineCd => run_pce(run_args),
     }
 }
 

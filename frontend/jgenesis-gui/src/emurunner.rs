@@ -109,7 +109,7 @@ impl ConsoleExt for Console {
             Self::Snes => EmuRunnerStatus::RunningSnes,
             Self::GameBoy | Self::GameBoyColor => EmuRunnerStatus::RunningGameBoy,
             Self::GameBoyAdvance => EmuRunnerStatus::RunningGba,
-            Self::PcEngine => EmuRunnerStatus::RunningPcEngine,
+            Self::PcEngine | Self::PcEngineCd => EmuRunnerStatus::RunningPcEngine,
         }
     }
 }
@@ -459,10 +459,9 @@ impl GenericEmulator {
                 sdl,
                 config.gba_config(paths),
             )?)),
-            Console::PcEngine => Self::PcEngine(Box::new(NativePcEngineEmulator::create(
-                sdl,
-                config.pce_config(paths),
-            )?)),
+            Console::PcEngine | Console::PcEngineCd => Self::PcEngine(Box::new(
+                NativePcEngineEmulator::create(sdl, config.pce_config(paths))?,
+            )),
         };
 
         Ok(emulator)

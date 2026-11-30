@@ -84,6 +84,7 @@ impl ListFiltersExt for ListFilters {
             self.game_boy_color.then_some(Console::GameBoyColor),
             self.game_boy_advance.then_some(Console::GameBoyAdvance),
             self.pc_engine.then_some(Console::PcEngine),
+            self.pc_engine_cd.then_some(Console::PcEngineCd),
         ]
         .into_iter()
         .flatten()
@@ -653,8 +654,7 @@ impl App {
 
             ui.menu_button("Open Using", |ui| {
                 for console in Console::ALL {
-                    if console == Console::GameBoyColor {
-                        // Don't allow Open Using > GBC until the GB/GBC forcing logic is less awful
+                    if !console.supports_open_using() {
                         continue;
                     }
 
@@ -1168,6 +1168,7 @@ impl App {
             ui.checkbox(&mut self.config.list_filters.game_boy_color, "GBC");
             ui.checkbox(&mut self.config.list_filters.game_boy_advance, "GBA");
             ui.checkbox(&mut self.config.list_filters.pc_engine, "PCE");
+            ui.checkbox(&mut self.config.list_filters.pc_engine_cd, "PCE CD");
 
             ui.add_space(10.0);
 

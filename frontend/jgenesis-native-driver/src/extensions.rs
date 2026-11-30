@@ -194,6 +194,8 @@ pub enum Console {
     GameBoyColor,
     GameBoyAdvance,
     PcEngine,
+    #[value_enum(skip)]
+    PcEngineCd,
 }
 
 impl Console {
@@ -290,6 +292,7 @@ impl Console {
             Self::GameBoyColor => "Game Boy Color",
             Self::GameBoyAdvance => "Game Boy Advance",
             Self::PcEngine => "PC Engine",
+            Self::PcEngineCd => "PC Engine CD",
         }
     }
 
@@ -335,9 +338,25 @@ impl Console {
             ],
             Self::Nes => single(NES),
             Self::Snes => single(SNES),
-            Self::GameBoy | Self::GameBoyColor => single(&GB_GBC),
+            Self::GameBoy | Self::GameBoyColor => vec![
+                SupportedExtensions {
+                    label: Some("GB/GBC"),
+                    extensions: &GB_GBC,
+                    include_archives: true,
+                },
+                SupportedExtensions {
+                    label: Some("Game Boy"),
+                    extensions: GAME_BOY,
+                    include_archives: true,
+                },
+                SupportedExtensions {
+                    label: Some("Game Boy Color"),
+                    extensions: GAME_BOY_COLOR,
+                    include_archives: true,
+                },
+            ],
             Self::GameBoyAdvance => single(GAME_BOY_ADVANCE),
-            Self::PcEngine => vec![
+            Self::PcEngine | Self::PcEngineCd => vec![
                 SupportedExtensions {
                     label: None,
                     extensions: &PC_ENGINE_ALL,
@@ -373,6 +392,7 @@ impl Console {
             Self::GameBoyColor => "gbc",
             Self::GameBoyAdvance => "gba",
             Self::PcEngine => "pce",
+            Self::PcEngineCd => "pcd", // Also intentionally not CUE or CHD
         }
     }
 
@@ -397,6 +417,13 @@ impl Console {
             Self::SegaCd32X => Some(GenesisHardware::SegaCd32X),
             _ => None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn supports_open_using(self) -> bool {
+        // GBC and PCE CD in the frontend are basically equivalent to GB and PCE respectively
+        !matches!(self, Self::GameBoyColor | Self::PcEngineCd)
     }
 }
 
@@ -462,7 +489,7 @@ fn guess_cdrom_console(path: &Path) -> Console {
     // Every Sega CD game has track 1 as a data track (BIOS wouldn't boot it otherwise)
     // PC Engine games usually have track 1 as audio and track 2 as data, but not always
     if first_data_track.number != 1 {
-        return Console::PcEngine;
+        return Console::PcEngineCd;
     }
 
     // Every Sega CD game disc should have the string "SEGADISCSYSTEM" or "SEGADATADISC" at the
@@ -491,7 +518,7 @@ fn guess_cdrom_console(path: &Path) -> Console {
     // First 32 bytes of the second sector are IPL data, ID should be right after that
     let pce_id = b"PC Engine CD-ROM SYSTEM";
     if &second_sector[16 + 32..16 + 32 + pce_id.len()] == pce_id {
-        return Console::PcEngine;
+        return Console::PcEngineCd;
     }
 
     // Doesn't have either console's ID string; just assume Sega CD I guess?
