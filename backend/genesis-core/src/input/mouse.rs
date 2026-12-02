@@ -184,4 +184,16 @@ impl MegaMouseState {
     pub fn set_sensitivity(&mut self, sensitivity: f64) {
         self.sensitivity = sensitivity;
     }
+
+    pub fn counter(&self) -> u8 {
+        self.counter
+    }
+
+    pub fn latched_x(&self) -> i16 {
+        self.latched_x
+    }
+
+    pub fn latched_y(&self) -> i16 {
+        self.latched_y
+    }
 }

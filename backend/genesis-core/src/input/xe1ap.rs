@@ -196,4 +196,24 @@ impl Xe1apState {
             }
         }
     }
+
+    pub fn counter(&self) -> u8 {
+        self.transfer_counter
+    }
+
+    pub fn latched_analog_x(&self) -> u8 {
+        self.latched.analog_x
+    }
+
+    pub fn latched_analog_y(&self) -> u8 {
+        self.latched.analog_y
+    }
+
+    pub fn latched_slider(&self) -> u8 {
+        self.latched.slider
+    }
+
+    pub fn transfer_active(&self) -> bool {
+        self.transfer_state == Xe1apTransferState::Active
+    }
 }

@@ -113,4 +113,8 @@ impl SixButtonState {
             self.update_pins(pins);
         }
     }
+
+    pub fn counter(&self) -> u8 {
+        self.th_flip_count
+    }
 }

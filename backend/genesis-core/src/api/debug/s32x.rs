@@ -4,6 +4,7 @@ use crate::api::debug::{
     GenesisComponents, GenesisCpu, GenesisDebugView, GenesisDebugger, GenesisDebuggerWithCpus,
 };
 use crate::bus::PendingWrites;
+use crate::input::InputState;
 use genesis_components::cartridge::Cartridge;
 use genesis_components::vdp::Vdp;
 use genesis_components::ym2612::Ym2612;
@@ -31,6 +32,7 @@ pub(crate) struct GenesisDebuggerFor32X {
     vdp: NonNull<Vdp>,
     ym2612: NonNull<Ym2612>,
     psg: NonNull<Sn76489>,
+    input: NonNull<InputState>,
 }
 
 pub(crate) struct GenesisDebuggerFor32XGuard<'debugger, 'scd, 'genesis> {
@@ -79,6 +81,7 @@ impl GenesisDebuggerWithCpus<'_, '_> {
                 vdp: genesis_components.vdp.into(),
                 ym2612: genesis_components.ym2612.into(),
                 psg: genesis_components.psg.into(),
+                input: genesis_components.input.into(),
             },
             _debugger_marker: PhantomData,
             _scd_marker: PhantomData,
@@ -163,6 +166,7 @@ impl Sega32XDebugger for GenesisDebuggerFor32X {
                 vdp: self.vdp.as_mut(),
                 ym2612: self.ym2612.as_mut(),
                 psg: self.psg.as_mut(),
+                input: self.input.as_mut(),
             };
             self.debugger
                 .as_mut()

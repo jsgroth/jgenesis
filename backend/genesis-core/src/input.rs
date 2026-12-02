@@ -1,5 +1,6 @@
 //! Code for handling Genesis controller input I/O registers
 
+mod debug;
 mod gamepad;
 mod mouse;
 mod xe1ap;
@@ -8,6 +9,9 @@ use crate::input::gamepad::{SixButtonState, ThreeButtonState};
 use crate::input::mouse::MegaMouseState;
 use crate::input::xe1ap::Xe1apState;
 use bincode::{Decode, Encode};
+pub use debug::{
+    ControllerDebugState, InputDebugState, PinDebugState, PinDirection, PortDebugState,
+};
 use genesis_config::{GenesisController, GenesisEmulatorConfig, GenesisInputs};
 use jgenesis_common::num::GetBit;
 

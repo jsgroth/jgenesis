@@ -1,3 +1,4 @@
+mod inputdebug;
 mod m68kdebug;
 mod psgdebug;
 mod sh2debug;
@@ -5,6 +6,7 @@ mod widgets;
 mod ym2612debug;
 mod z80debug;
 
+use crate::genesis::inputdebug::ControllerPort;
 use crate::genesis::m68kdebug::{
     Genesis68kMemoryMap, M68kBreakCommand, M68kDebugWindowState, Main68kInterruptBreakpoints,
     SegaCdSubMemoryMap, Sub68kInterruptBreakpoints,
@@ -274,6 +276,8 @@ struct State {
     vdp_state_open: bool,
     ym2612: Ym2612DebugWindowState,
     psg_open: bool,
+    input_open: bool,
+    input_port: ControllerPort,
     master_sh2_registers_open: bool,
     slave_sh2_registers_open: bool,
     s32x_system_registers_open: bool,
@@ -305,6 +309,8 @@ impl State {
             vdp_state_open: false,
             ym2612: Ym2612DebugWindowState::new(),
             psg_open: false,
+            input_open: false,
+            input_port: ControllerPort::default(),
             master_sh2_registers_open: false,
             slave_sh2_registers_open: false,
             s32x_system_registers_open: false,
@@ -402,6 +408,12 @@ fn render(
                 if ui.button("SN76489").clicked() {
                     state.psg_open = true;
                     crate::move_to_top(ui, psgdebug::WINDOW_TITLE);
+                    ui.close_kind(UiKind::Menu);
+                }
+
+                if ui.button("Controller Ports").clicked() {
+                    state.input_open = true;
+                    crate::move_to_top(ui, inputdebug::WINDOW_TITLE);
                     ui.close_kind(UiKind::Menu);
                 }
 
@@ -519,6 +531,13 @@ fn render(
     );
 
     psgdebug::render_debug_window(ctx.egui_ui, &debug_state.state.psg, &mut state.psg_open);
+
+    inputdebug::render_debug_window(
+        ctx.egui_ui,
+        &debug_state.state.input,
+        &mut state.input_port,
+        &mut state.input_open,
+    );
 
     let screen_width = crate::screen_width(ctx.egui_ui);
 

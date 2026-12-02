@@ -36,8 +36,8 @@ pub mod s32x;
 #[cfg(test)]
 mod tests;
 
-use crate::GenesisEmulator;
 use crate::bus::PendingWrites;
+use crate::{GenesisEmulator, InputDebugState};
 use genesis_components::cartridge::Cartridge;
 use genesis_components::vdp::Vdp;
 use genesis_components::vdp::debug::VdpDebugState;
@@ -92,6 +92,7 @@ pub struct GenesisDebugState {
     pub vdp: VdpDebugState,
     pub ym2612: Ym2612,
     pub psg: Sn76489,
+    pub input: InputDebugState,
 }
 
 impl GenesisDebugState {
@@ -135,6 +136,7 @@ pub struct GenesisDebugView<'m68k, 'z80, 'genesis, 'scd, 's32x, 'cartridge> {
     pub(crate) vdp: &'genesis mut Vdp,
     pub(crate) ym2612: &'genesis mut Ym2612,
     pub(crate) psg: &'genesis mut Sn76489,
+    pub(crate) input: &'genesis mut InputState,
 }
 
 impl GenesisDebugView<'_, '_, '_, '_, '_, '_> {
@@ -152,6 +154,7 @@ impl GenesisDebugView<'_, '_, '_, '_, '_, '_> {
             vdp: self.vdp.to_debug_state(),
             ym2612: self.ym2612.clone(),
             psg: self.psg.clone(),
+            input: self.input.to_debug_state(),
         }
     }
 
@@ -227,6 +230,7 @@ pub struct GenesisComponents<'genesis> {
     pub(crate) vdp: &'genesis mut Vdp,
     pub(crate) ym2612: &'genesis mut Ym2612,
     pub(crate) psg: &'genesis mut Sn76489,
+    pub(crate) input: &'genesis mut InputState,
 }
 
 impl<'genesis> GenesisComponents<'genesis> {
@@ -251,6 +255,7 @@ impl<'genesis> GenesisComponents<'genesis> {
             vdp: self.vdp,
             ym2612: self.ym2612,
             psg: self.psg,
+            input: self.input,
         }
     }
 
@@ -275,6 +280,7 @@ impl<'genesis> GenesisComponents<'genesis> {
             vdp: self.vdp,
             ym2612: self.ym2612,
             psg: self.psg,
+            input: self.input,
         }
     }
 }
@@ -292,10 +298,12 @@ macro_rules! genesis_components {
             vdp: &mut $bus.vdp,
             ym2612: &mut $bus.ym2612,
             psg: &mut $bus.psg,
+            input: &mut $bus.input,
         }
     }};
 }
 
+use crate::input::InputState;
 pub(crate) use genesis_components;
 use jgenesis_common::num::GetBit;
 use jgenesis_proc_macros::EnumAll;
