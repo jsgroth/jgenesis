@@ -39,6 +39,7 @@ impl SdlSubsystems {
         let video = sdl_ctx.video().map_err(NativeEmulatorError::SdlVideoInit)?;
         let audio = sdl_ctx.audio().map_err(NativeEmulatorError::SdlAudioInit)?;
         let joystick = sdl_ctx.joystick().map_err(NativeEmulatorError::SdlJoystickInit)?;
+        let gamepad = sdl_ctx.gamepad().map_err(NativeEmulatorError::SdlGamepadInit)?;
         let event_pump = sdl_ctx.event_pump().map_err(NativeEmulatorError::SdlEventPumpInit)?;
         let mouse_util = sdl_ctx.mouse();
 
@@ -50,7 +51,7 @@ impl SdlSubsystems {
         // https://wiki.libsdl.org/SDL3/SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH
         sdl3::hint::set("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
 
-        let joysticks = Joysticks::new(joystick);
+        let joysticks = Joysticks::new(joystick, gamepad);
 
         Ok(Self {
             video: Rc::new(RefCell::new(video)),

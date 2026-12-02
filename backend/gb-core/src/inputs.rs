@@ -4,12 +4,12 @@ use crate::api::GameBoyEmulatorConfig;
 use crate::interrupts::InterruptRegisters;
 use crate::sm83::InterruptType;
 use bincode::{Decode, Encode};
-use gb_config::GameBoyInputs;
+use gb_config::{GameBoyInputs, GameBoyJoypadInputs};
 use jgenesis_common::num::GetBit;
 
 #[derive(Debug, Clone, Encode, Decode)]
 pub(crate) struct InputState {
-    inputs: GameBoyInputs,
+    inputs: GameBoyJoypadInputs,
     d_pad_selected: bool,
     buttons_selected: bool,
     prev_joyp: u8,
@@ -19,7 +19,7 @@ pub(crate) struct InputState {
 impl InputState {
     pub(crate) fn new(config: &GameBoyEmulatorConfig) -> Self {
         Self {
-            inputs: GameBoyInputs::default(),
+            inputs: GameBoyJoypadInputs::default(),
             d_pad_selected: false,
             buttons_selected: false,
             prev_joyp: 0xFF,
@@ -32,11 +32,11 @@ impl InputState {
         inputs: GameBoyInputs,
         interrupts: &mut InterruptRegisters,
     ) {
-        if self.inputs == inputs {
+        if self.inputs == inputs.joypad {
             return;
         }
 
-        self.inputs = inputs;
+        self.inputs = inputs.joypad;
         self.check_for_joypad_interrupt(interrupts);
     }
 

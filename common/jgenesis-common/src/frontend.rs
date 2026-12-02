@@ -322,6 +322,14 @@ pub trait MappableInputs<Button> {
         false
     }
 
+    // Acceleration values follow SDL's scheme, in m/s² units
+    // From - to +:
+    //   X axis is left to right
+    //   Y axis is bottom to top
+    //   Z axis is farther to closer
+    #[allow(unused_variables)]
+    fn handle_accelerometer_update(&mut self, acceleration: [f32; 3]) {}
+
     #[allow(unused_variables)]
     fn modal_for_input(&self, button: Button, player: Player, pressed: bool) -> Option<Modal> {
         None
@@ -445,4 +453,8 @@ pub trait EmulatorTrait: 'static {
 
     // Suggested window size at 1x scale, based on current frame size and aspect ratio
     fn suggested_window_size(&self) -> SuggestedWindowSize;
+
+    fn needs_accelerometer(&self) -> bool {
+        false
+    }
 }

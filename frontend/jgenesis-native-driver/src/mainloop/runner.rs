@@ -182,6 +182,7 @@ pub struct RunnerSpawnArgs<'a, Emulator: EmulatorTrait> {
 pub struct RunnerThreadHandle<Emulator: EmulatorTrait> {
     initial_window_title: String,
     default_window_size: WindowSize,
+    needs_accelerometer: bool,
     suggested_window_size: Arc<AtomicWindowSize>,
     startup_modals: Vec<Modal>,
     renderer_handle: ThreadedRendererHandle,
@@ -191,6 +192,13 @@ pub struct RunnerThreadHandle<Emulator: EmulatorTrait> {
     error_receiver: Receiver<Box<dyn Error + Send + Sync + 'static>>,
     save_state_metadata: Arc<Mutex<SaveStateMetadata>>,
     paused: Arc<AtomicBool>,
+}
+
+struct InitMessage {
+    initial_window_title: String,
+    default_window_size: WindowSize,
+    needs_accelerometer: bool,
+    startup_modals: Vec<Modal>,
 }
 
 /// Spawn a runner thread and return a handle to it.
@@ -252,7 +260,14 @@ pub fn spawn<Emulator: EmulatorTrait>(
                     .to_window_size(common_config.initial_window_size);
                 suggested_window_size.set(initial_window_size);
 
-                init_sender.send(Ok((window_title, initial_window_size, startup_modals))).unwrap();
+                init_sender
+                    .send(Ok(InitMessage {
+                        initial_window_title: window_title,
+                        default_window_size: initial_window_size,
+                        needs_accelerometer: emulator.needs_accelerometer(),
+                        startup_modals,
+                    }))
+                    .unwrap();
 
                 let state_saver_thread = state::spawn_state_saver_thread();
 
@@ -299,12 +314,17 @@ pub fn spawn<Emulator: EmulatorTrait>(
 
     audio_output_handle.set_emulator_thread(runner_handle.thread().clone());
 
-    let (initial_window_title, default_window_size, startup_modals) =
-        init_receiver.recv().unwrap()?;
+    let InitMessage {
+        initial_window_title,
+        default_window_size,
+        needs_accelerometer,
+        startup_modals,
+    } = init_receiver.recv().unwrap()?;
 
     Ok(RunnerThreadHandle {
         initial_window_title,
         default_window_size,
+        needs_accelerometer,
         suggested_window_size,
         startup_modals,
         renderer_handle,
@@ -383,6 +403,10 @@ impl<Emulator: EmulatorTrait> RunnerThreadHandle<Emulator> {
 
     pub fn default_window_size(&self) -> WindowSize {
         self.default_window_size
+    }
+
+    pub fn needs_accelerometer(&self) -> bool {
+        self.needs_accelerometer
     }
 
     pub fn suggested_window_size(&self) -> WindowSize {

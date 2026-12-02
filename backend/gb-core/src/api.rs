@@ -112,6 +112,7 @@ pub struct GameBoyEmulator {
     cartridge: Cartridge,
     timer: GbTimer,
     dma_unit: DmaUnit,
+    last_inputs: GameBoyInputs,
     input_state: InputState,
     rgba_buffer: RgbaFrameBuffer,
     config: GameBoyEmulatorConfig,
@@ -176,6 +177,7 @@ impl GameBoyEmulator {
             cartridge,
             timer: GbTimer::new(),
             dma_unit: DmaUnit::new(hardware_mode),
+            last_inputs: GameBoyInputs::default(),
             input_state: InputState::new(&config),
             rgba_buffer: RgbaFrameBuffer::default(),
             config,
@@ -234,7 +236,13 @@ impl EmulatorTrait for GameBoyEmulator {
         I: InputPoller<Self::Inputs>,
         S: SaveWriter,
     {
-        self.input_state.set_inputs(*input_poller.poll(), &mut self.interrupt_registers);
+        let inputs = *input_poller.poll();
+        if inputs != self.last_inputs {
+            self.input_state.set_inputs(inputs, &mut self.interrupt_registers);
+            self.cartridge.set_inputs(inputs);
+
+            self.last_inputs = inputs;
+        }
 
         self.cpu.execute_instruction(&mut Bus {
             hardware_mode: self.hardware_mode,
@@ -266,7 +274,7 @@ impl EmulatorTrait for GameBoyEmulator {
 
             self.cartridge.update_rtc_time();
 
-            if self.cartridge.has_battery() && self.cartridge.get_and_clear_sram_dirty() {
+            if self.cartridge.has_battery() && self.cartridge.take_sram_dirty() {
                 let sram = self.cartridge.sram();
                 save_writer.persist_bytes("sav", sram).map_err(GameBoyError::SaveWrite)?;
             }
@@ -341,5 +349,9 @@ impl EmulatorTrait for GameBoyEmulator {
             height: ppu::SCREEN_HEIGHT as f64,
             fallback_aspect_ratio: self.config.aspect_ratio.to_pixel_aspect_ratio().is_none(),
         }
+    }
+
+    fn needs_accelerometer(&self) -> bool {
+        self.cartridge.has_accelerometer()
     }
 }

@@ -279,6 +279,10 @@ impl InputCollectionState {
             return None;
         }
 
+        if let Err(err) = joysticks.handle_sdl_event(event) {
+            log::error!("Error adding/removing joystick: {err}");
+        }
+
         match *event {
             Event::Quit { .. } => {
                 self.aborted = true;
@@ -303,10 +307,6 @@ impl InputCollectionState {
                 return self.consume_collected_inputs(joysticks);
             }
             Event::JoyDeviceAdded { which: joystick_id, .. } => {
-                if let Err(err) = joysticks.handle_device_added(joystick_id) {
-                    log::error!("Error adding joystick with joystick id {joystick_id}: {err}");
-                }
-
                 if let Some(gamepad_idx) = joysticks.map_to_device_id(joystick_id)
                     && let Some(joystick) = joysticks.device(gamepad_idx)
                 {
@@ -316,10 +316,6 @@ impl InputCollectionState {
             Event::JoyDeviceRemoved { which: joystick_id, .. } => {
                 if let Some(gamepad_idx) = joysticks.map_to_device_id(joystick_id) {
                     self.inputs.remove_device(gamepad_idx);
-                }
-
-                if let Err(err) = joysticks.handle_device_removed(joystick_id) {
-                    log::error!("Error removing joystick with joystick id {joystick_id}: {err}");
                 }
             }
             Event::JoyButtonDown { which: joystick_id, button_idx, .. } => {

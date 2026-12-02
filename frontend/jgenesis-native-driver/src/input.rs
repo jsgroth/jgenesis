@@ -5,9 +5,11 @@ use jgenesis_native_config::input::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use sdl3::event::{Event, WindowEvent};
+use sdl3::gamepad::Gamepad;
 use sdl3::joystick::{HatState, Joystick, JoystickId};
 use sdl3::keyboard::{Keycode, Scancode};
-use sdl3::{IntegerOrSdlError, JoystickSubsystem};
+use sdl3::sensor::SensorType;
+use sdl3::{GamepadSubsystem, IntegerOrSdlError, JoystickSubsystem};
 use std::array;
 use std::cell::RefCell;
 use std::fmt::Debug;
@@ -99,6 +101,7 @@ pub enum InputEvent<Button> {
     AnalogValueChange { button: Button, player: Player, value: i16 },
     MouseMotion { position: (f32, f32), delta: (f32, f32), display_info: DisplayInfo },
     MouseLeave,
+    Accelerometer { acceleration: [f32; 3] },
     Hotkey { hotkey: Hotkey, pressed: bool },
 }
 
@@ -113,24 +116,34 @@ impl Deref for InitialAxisDirections {
 }
 
 pub struct Joysticks {
-    subsystem: JoystickSubsystem,
+    joy_subsystem: JoystickSubsystem,
+    gamepad_subsystem: GamepadSubsystem,
     open_joysticks: Vec<(Joystick, InitialAxisDirections)>,
     joystick_id_to_device_id: FxHashMap<JoystickId, u32>,
     device_id_to_idx: FxHashMap<u32, usize>,
+    open_gamepads: FxHashMap<JoystickId, Gamepad>,
+    accelerometer_enabled: bool,
 }
 
 impl Joysticks {
     #[must_use]
-    pub fn new(subsystem: JoystickSubsystem) -> Self {
+    pub fn new(joy_subsystem: JoystickSubsystem, gamepad_subsystem: GamepadSubsystem) -> Self {
         Self {
-            subsystem,
+            joy_subsystem,
+            gamepad_subsystem,
             open_joysticks: Vec::new(),
             joystick_id_to_device_id: FxHashMap::default(),
             device_id_to_idx: FxHashMap::default(),
+            open_gamepads: FxHashMap::default(),
+            accelerometer_enabled: false,
         }
     }
 
-    #[allow(clippy::missing_errors_doc)]
+    /// Handle joystick added and removed events.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any errors raised by SDL while opening or configuring joysticks.
     pub fn handle_sdl_event(&mut self, event: &Event) -> Result<(), IntegerOrSdlError> {
         match *event {
             Event::JoyDeviceAdded { which: joystick_id, .. } => {
@@ -139,22 +152,24 @@ impl Joysticks {
             Event::JoyDeviceRemoved { which: joystick_id, .. } => {
                 self.handle_device_removed(joystick_id).map_err(IntegerOrSdlError::SdlError)?;
             }
+            Event::GamepadAdded { which: joystick_id, .. } => {
+                self.handle_gamepad_added(joystick_id)?;
+            }
+            Event::GamepadRemoved { which: joystick_id, .. } => {
+                self.handle_gamepad_removed(joystick_id);
+            }
             _ => {}
         }
 
         Ok(())
     }
 
-    #[allow(clippy::missing_errors_doc)]
-    pub fn handle_device_added(
-        &mut self,
-        joystick_id: JoystickId,
-    ) -> Result<(), IntegerOrSdlError> {
+    fn handle_device_added(&mut self, joystick_id: JoystickId) -> Result<(), IntegerOrSdlError> {
         if self.joystick_id_to_device_id.contains_key(&joystick_id) {
             return Ok(());
         }
 
-        let joystick = self.subsystem.open(joystick_id)?;
+        let joystick = self.joy_subsystem.open(joystick_id)?;
 
         let name = joystick.name();
 
@@ -170,8 +185,7 @@ impl Joysticks {
         Ok(())
     }
 
-    #[allow(clippy::missing_errors_doc)]
-    pub fn handle_device_removed(&mut self, joystick_id: JoystickId) -> Result<(), sdl3::Error> {
+    fn handle_device_removed(&mut self, joystick_id: JoystickId) -> Result<(), sdl3::Error> {
         let device_id = self.joystick_id_to_device_id.get(&joystick_id).copied();
 
         self.open_joysticks.retain(|(joystick, _)| joystick.id() != joystick_id);
@@ -184,12 +198,31 @@ impl Joysticks {
         Ok(())
     }
 
+    fn handle_gamepad_added(&mut self, joystick_id: JoystickId) -> Result<(), IntegerOrSdlError> {
+        if self.open_gamepads.contains_key(&joystick_id) {
+            return Ok(());
+        }
+
+        let gamepad =
+            self.gamepad_subsystem.open(joystick_id).map_err(IntegerOrSdlError::SdlError)?;
+
+        if self.accelerometer_enabled && gamepad_has_sensor(&gamepad, SensorType::Accelerometer) {
+            gamepad.sensor_set_enabled(SensorType::Accelerometer, true)?;
+        }
+
+        Ok(())
+    }
+
+    fn handle_gamepad_removed(&mut self, joystick_id: JoystickId) {
+        self.open_gamepads.remove(&joystick_id);
+    }
+
     fn regenerate_id_maps(&mut self) -> Result<(), sdl3::Error> {
         // Clear maps before making joysticks() call that could potentially return an error
         self.joystick_id_to_device_id.clear();
         self.device_id_to_idx.clear();
 
-        let joystick_ids = self.subsystem.joysticks()?;
+        let joystick_ids = self.joy_subsystem.joysticks()?;
         for (device_id, joystick_id) in joystick_ids.into_iter().enumerate() {
             let Some(idx) =
                 self.open_joysticks.iter().position(|(joystick, _)| joystick.id() == joystick_id)
@@ -229,6 +262,32 @@ impl Joysticks {
             .iter()
             .map(|(&device_id, &idx)| (device_id, &self.open_joysticks[idx]))
     }
+
+    /// # Errors
+    ///
+    /// Propagates any errors returned by SDL when enabling or disabling accelerometer sensors.
+    pub fn set_accelerometer_enabled(&mut self, enabled: bool) -> Result<(), IntegerOrSdlError> {
+        let prev_enabled = self.accelerometer_enabled;
+        self.accelerometer_enabled = enabled;
+
+        if prev_enabled != enabled {
+            for gamepad in self.open_gamepads.values() {
+                if gamepad_has_sensor(gamepad, SensorType::Accelerometer)
+                    && gamepad.sensor_enabled(SensorType::Accelerometer) != enabled
+                {
+                    gamepad.sensor_set_enabled(SensorType::Accelerometer, enabled)?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+fn gamepad_has_sensor(gamepad: &Gamepad, sensor_type: SensorType) -> bool {
+    // SAFETY: I think this function being marked unsafe is a mistake? It doesn't have a safety
+    // comment, and there doesn't seem to be anything unsafe about it...
+    unsafe { gamepad.has_sensor(sensor_type) }
 }
 
 fn read_initial_axis_directions(joystick: &Joystick) -> InitialAxisDirections {
@@ -615,6 +674,10 @@ where
 
         let mut joysticks = self.joysticks.borrow_mut();
 
+        if let Err(err) = joysticks.handle_sdl_event(event) {
+            log::error!("Error handling joystick added/removed event: {err}");
+        }
+
         match *event {
             Event::KeyDown { keycode, scancode, window_id, .. }
                 if window_id == emulator_window_id =>
@@ -704,16 +767,12 @@ where
                 let Some(gamepad_idx) = joysticks.map_to_device_id(which) else { return };
                 self.state.handle_hat_input(gamepad_idx, hat_idx, state);
             }
-            Event::JoyDeviceAdded { which, .. } => {
-                if let Err(err) = joysticks.handle_device_added(which) {
-                    log::error!("Error opening joystick with joystick id {which}: {err}");
-                }
-                self.state.unset_all_gamepad_inputs();
+            Event::GamepadSensorUpdated { sensor: SensorType::Accelerometer, data, .. } => {
+                self.input_events()
+                    .borrow_mut()
+                    .push(InputEvent::Accelerometer { acceleration: data });
             }
-            Event::JoyDeviceRemoved { which, .. } => {
-                if let Err(err) = joysticks.handle_device_removed(which) {
-                    log::error!("Error closing joystick with joystick id {which}: {err}");
-                }
+            Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
                 self.state.unset_all_gamepad_inputs();
             }
             _ => {}

@@ -5,8 +5,10 @@ mod mappers;
 use crate::api::GameBoyLoadError;
 use crate::cartridge::mappers::huc3::Huc3;
 use crate::cartridge::mappers::mbc3::Mbc3Rtc;
+use crate::cartridge::mappers::mbc7::Mbc7;
 use crate::cartridge::mappers::{Mbc1, Mbc2, Mbc3, Mbc5};
 use bincode::{Decode, Encode};
+use gb_config::GameBoyInputs;
 use jgenesis_common::frontend::SaveWriter;
 use jgenesis_proc_macros::{FakeDecode, FakeEncode, PartialClone};
 use std::fmt::{Display, Formatter};
@@ -48,6 +50,7 @@ enum Mapper {
     Mbc2(Mbc2),
     Mbc3(Mbc3),
     Mbc5(Mbc5),
+    Mbc7(Mbc7),
     Huc3(Huc3),
 }
 
@@ -59,6 +62,7 @@ impl Mapper {
             Self::Mbc2(mbc2) => mbc2.map_rom_address(address),
             Self::Mbc3(mbc3) => mbc3.map_rom_address(address),
             Self::Mbc5(mbc5) => mbc5.map_rom_address(address),
+            Self::Mbc7(mbc7) => mbc7.map_rom_address(address),
             Self::Huc3(huc3) => huc3.map_rom_address(address),
         }
     }
@@ -70,6 +74,7 @@ impl Mapper {
             Self::Mbc2(mbc2) => mbc2.read_ram(address),
             Self::Mbc3(mbc3) => mbc3.read_ram(address, sram),
             Self::Mbc5(mbc5) => mbc5.read_ram(address, sram),
+            Self::Mbc7(mbc7) => mbc7.read_ram(address),
             Self::Huc3(huc3) => huc3.read_ram(address, sram),
         }
     }
@@ -85,6 +90,7 @@ impl Mapper {
             Self::Mbc2(mbc2) => mbc2.write_ram(address, value),
             Self::Mbc3(mbc3) => mbc3.write_ram(address, value, sram),
             Self::Mbc5(mbc5) => mbc5.write_ram(address, value, sram),
+            Self::Mbc7(mbc7) => mbc7.write_ram(address, value),
             Self::Huc3(huc3) => huc3.write_ram(address, value, sram),
         }
     }
@@ -96,6 +102,7 @@ impl Mapper {
             Self::Mbc2(mbc2) => mbc2.write_rom_address(address, value),
             Self::Mbc3(mbc3) => mbc3.write_rom_address(address, value),
             Self::Mbc5(mbc5) => mbc5.write_rom_address(address, value),
+            Self::Mbc7(mbc7) => mbc7.write_rom_address(address, value),
             Self::Huc3(huc3) => huc3.write_rom_address(address, value),
         }
     }
@@ -107,6 +114,7 @@ impl Mapper {
             Self::Mbc2(..) => "MBC2",
             Self::Mbc3(..) => "MBC3",
             Self::Mbc5(..) => "MBC5",
+            Self::Mbc7(..) => "MBC7",
             Self::Huc3(..) => "HuC-3",
         }
     }
@@ -167,10 +175,14 @@ impl Cartridge {
         // Cartridge type is always at $0147 in ROM
         let mapper_byte = rom[0x0147];
         let is_mbc2 = mapper_byte == 0x05 || mapper_byte == 0x06;
+        let is_mbc7 = mapper_byte == 0x22;
 
         let sram_len = if is_mbc2 {
             // MBC2 has a fixed 512x4 bits of RAM
             mappers::MBC2_RAM_LEN
+        } else if is_mbc7 {
+            // MBC7 has fixed 256-byte EEPROM
+            mappers::MBC7_EEPROM_LEN
         } else {
             // The byte at $0149 in the ROM header indicates SRAM size
             let sram_len_byte = rom[0x0149];
@@ -227,6 +239,10 @@ impl Cartridge {
 
                 (mapper, has_battery)
             }
+            0x22 => {
+                let mapper = Mapper::Mbc7(Mbc7::new(rom.len() as u32, mem::take(&mut sram)));
+                (mapper, true)
+            }
             0xFE => {
                 let rtc = save_writer.load_serialized("rtc").ok();
                 let mapper = Mapper::Huc3(Huc3::new(rom.len() as u32, sram_len as u32, rtc));
@@ -264,6 +280,12 @@ impl Cartridge {
         self.sram_dirty = true;
     }
 
+    pub fn set_inputs(&mut self, inputs: GameBoyInputs) {
+        if let Mapper::Mbc7(mbc7) = &mut self.mapper {
+            mbc7.set_inputs(inputs);
+        }
+    }
+
     pub fn take_rom(&mut self) -> Vec<u8> {
         mem::take(&mut self.rom.0).into_vec()
     }
@@ -276,15 +298,23 @@ impl Cartridge {
         self.has_battery
     }
 
-    pub fn sram(&self) -> &[u8] {
-        match &self.mapper {
+    pub fn has_accelerometer(&self) -> bool {
+        matches!(self.mapper, Mapper::Mbc7(_))
+    }
+
+    pub fn sram(&mut self) -> &[u8] {
+        match &mut self.mapper {
             Mapper::Mbc2(mbc2) => mbc2.ram(),
+            Mapper::Mbc7(mbc7) => mbc7.eeprom(),
             _ => &self.sram,
         }
     }
 
-    pub fn get_and_clear_sram_dirty(&mut self) -> bool {
-        mem::take(&mut self.sram_dirty)
+    pub fn take_sram_dirty(&mut self) -> bool {
+        match &mut self.mapper {
+            Mapper::Mbc7(mbc7) => mbc7.take_eeprom_dirty(),
+            _ => mem::take(&mut self.sram_dirty),
+        }
     }
 
     pub fn update_rtc_time(&mut self) {

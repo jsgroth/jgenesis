@@ -1,5 +1,6 @@
 pub mod huc3;
 pub mod mbc3;
+pub mod mbc7;
 
 use crate::cartridge::HasBasicRamMapping;
 use crate::cartridge::mappers::mbc3::Mbc3Rtc;
@@ -110,6 +111,9 @@ impl HasBasicRamMapping for Mbc1 {
 
 // Every MBC2 cartridge has 512x4 bits of RAM
 pub const MBC2_RAM_LEN: usize = 512;
+
+// Every MBC7 cartridge has a 256-byte EEPROM chip
+pub const MBC7_EEPROM_LEN: usize = 256;
 
 #[derive(Debug, Clone, Encode, Decode)]
 pub struct Mbc2 {
@@ -345,7 +349,7 @@ impl HasBasicRamMapping for Mbc5 {
     }
 }
 
-// MBC2 / MBC3 / MBC5
+// MBC2 / MBC3 / MBC5 / MBC7
 fn basic_map_rom_address(
     address: u16,
     rom_bank: u32,

@@ -267,6 +267,8 @@ pub enum NativeEmulatorError {
     SdlAudioInit(sdl3::Error),
     #[error("Error initializing SDL3 joystick subsystem: {0}")]
     SdlJoystickInit(sdl3::Error),
+    #[error("Error initializing SDL3 gamepad subsystem: {0}")]
+    SdlGamepadInit(sdl3::Error),
     #[error("Error initializing SDL3 event pump: {0}")]
     SdlEventPumpInit(sdl3::Error),
     #[error("Error creating SDL3 window: {0}")]
@@ -488,7 +490,7 @@ where
             SdlAudioOutput::create_and_init(sdl.audio, &common_config)?;
 
         let input_mapper = InputMapper::new(
-            sdl.joysticks,
+            Rc::clone(&sdl.joysticks),
             common_config.axis_deadzone,
             &button_mappings,
             &turbo_mappings,
@@ -512,6 +514,15 @@ where
             audio_output,
             save_writer,
         })?;
+
+        if let Err(err) =
+            sdl.joysticks.borrow_mut().set_accelerometer_enabled(runner.needs_accelerometer())
+        {
+            log::error!(
+                "Error setting accelerometer enabled to {}: {err}",
+                runner.needs_accelerometer()
+            );
+        }
 
         let mut initial_window_size =
             common_config.forced_window_size.unwrap_or(runner.default_window_size());
@@ -836,6 +847,9 @@ where
                 }
                 InputEvent::MouseLeave => {
                     self.inputs.handle_mouse_leave();
+                }
+                InputEvent::Accelerometer { acceleration } => {
+                    self.inputs.handle_accelerometer_update(acceleration);
                 }
                 InputEvent::Hotkey { hotkey, pressed } => {
                     let effect = self.handle_hotkey_event(hotkey, pressed)?;

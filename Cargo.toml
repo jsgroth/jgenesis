@@ -46,7 +46,7 @@ rayon = "1"
 regex = "1"
 rfd = "0.17"
 rustc-hash = "2"
-sdl3 = { version = "0.20", features = ["raw-window-handle"] }
+sdl3 = { version = "0.23", features = ["hidapi", "raw-window-handle"] }
 sdl3-sys = { version = "0.7" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
