@@ -123,22 +123,11 @@ jobs:
           libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
           libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
 
-      - name: Get latest cargo-packager version
-        id: get-packager-version
-        run: |
-          cargo search cargo-packager | head -1 | cut -d' ' -f3 | sed -re 's/"(.*)"/version=\1/g' >> $GITHUB_OUTPUT
-
-      - name: Cache cargo-packager binary
-        id: packager-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/bin/cargo-packager
-          key: ${{ runner.os }}-${{ steps.get-packager-version.outputs.version }}
-
+      # Uses a forked cargo-packager that guarantees the AppRun binary is executable before running linuxdeploy; otherwise the build fails
+      # Probably something needs to fixed in upstream? Needs more investigation on why it randomly started failing
       - name: Install cargo-packager
-        if: steps.packager-cache.outputs.cache-hit != 'true'
         run: |
-          cargo install cargo-packager --locked --version ${{ steps.get-packager-version.outputs.version }}
+          cargo install --locked --git https://github.com/jsgroth/cargo-packager --rev f372db56e24cbf8952954d08339d488126217ef6 cargo-packager
 
       - name: Build AppImage packages
         run: |
