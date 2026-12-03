@@ -210,11 +210,23 @@ impl Joysticks {
             gamepad.sensor_set_enabled(SensorType::Accelerometer, true)?;
         }
 
+        log::debug!(
+            "Added gamepad ID {joystick_id} '{}'",
+            gamepad.name().unwrap_or_else(|| "Unknown".into())
+        );
+
+        self.open_gamepads.insert(joystick_id, gamepad);
+
         Ok(())
     }
 
     fn handle_gamepad_removed(&mut self, joystick_id: JoystickId) {
-        self.open_gamepads.remove(&joystick_id);
+        if let Some(gamepad) = self.open_gamepads.remove(&joystick_id) {
+            log::debug!(
+                "Removed gamepad ID {joystick_id} '{}'",
+                gamepad.name().unwrap_or_else(|| "Unknown".into())
+            );
+        }
     }
 
     fn regenerate_id_maps(&mut self) -> Result<(), sdl3::Error> {
