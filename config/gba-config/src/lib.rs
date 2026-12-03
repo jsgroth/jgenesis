@@ -1,6 +1,6 @@
 use bincode::{Decode, Encode};
 use jgenesis_common::define_controller_inputs;
-use jgenesis_common::frontend::{FiniteF64, MappableInputs, Modal};
+use jgenesis_common::frontend::{FiniteF32, FiniteF64, MappableInputs, Modal};
 use jgenesis_common::input::Player;
 use jgenesis_proc_macros::{EnumAll, EnumDisplay, EnumFromStr};
 
@@ -97,6 +97,7 @@ impl SolarSensorState {
 pub struct GbaInputs {
     pub joypad: GbaJoypadInputs,
     pub solar: SolarSensorState,
+    pub accelerometer: [FiniteF32; 2], // In m/s² units
 }
 
 impl MappableInputs<GbaButton> for GbaInputs {
@@ -107,6 +108,16 @@ impl MappableInputs<GbaButton> for GbaInputs {
             }
         } else {
             self.joypad.set_button(button, pressed);
+        }
+    }
+
+    fn handle_accelerometer_update(&mut self, acceleration: [f32; 3]) {
+        // GBA accelerometer X and Y axes correspond to SDL X and Z axes (left/right and farther/nearer)
+        let [x, _, y] = acceleration;
+        if let Ok(x) = FiniteF32::try_from(x)
+            && let Ok(y) = FiniteF32::try_from(y)
+        {
+            self.accelerometer = [x, y];
         }
     }
 

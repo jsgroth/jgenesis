@@ -1,21 +1,23 @@
 //! GBA cartridge / game pak code
 
+mod accelerometer;
 mod eeprom;
 mod flashrom;
 mod gpio;
-pub mod rtc;
-pub mod solar;
+mod rtc;
+mod solar;
 
+use crate::cartridge::accelerometer::Accelerometer;
 use crate::cartridge::eeprom::{Eeprom8K, Eeprom512};
 use crate::cartridge::flashrom::{FlashRom64K, FlashRom128K};
-use crate::cartridge::gpio::GpioPort;
+use crate::cartridge::gpio::{GpioPeripherals, GpioPort};
 use crate::cartridge::rtc::SeikoRealTimeClock;
 use crate::cartridge::solar::SolarSensor;
 use crate::dma::TransferUnit;
 use crate::interrupts::InterruptRegisters;
 use bincode::{Decode, Encode};
 use crc::Crc;
-use gba_config::GbaSaveMemory;
+use gba_config::{GbaInputs, GbaSaveMemory};
 use jgenesis_common::boxedarray::BoxedByteArray;
 use jgenesis_common::debug::{DebugBytesView, DebugMemoryView};
 use jgenesis_common::num::GetBit;
@@ -204,8 +206,8 @@ pub struct Cartridge {
     rw_memory_dirty: bool,
     min_eeprom_address: u32,
     gpio: GpioPort,
-    rtc: Option<SeikoRealTimeClock>,
-    solar: Option<SolarSensor>,
+    gpio_peripherals: GpioPeripherals,
+    accelerometer: Option<Accelerometer>,
     // Kept here so that they can be copied into R/W memory after auto-detection
     initial_save: Option<Vec<u8>>,
     initial_rtc: Option<SeikoRealTimeClock>,
@@ -228,12 +230,21 @@ impl Cartridge {
         let rw_memory = RwMemory::initial(&rom, initial_save.as_ref(), forced_save_memory_type);
         let min_eeprom_address = rw_memory.min_eeprom_address(rom_len);
 
-        let has_solar_sensor = rom.get(0xAC).copied() == Some(b'U');
+        let has_solar_sensor = rom.get(GAME_CODE_ADDRESS).copied() == Some(b'U');
         if has_solar_sensor {
             log::info!("Detected solar sensor peripheral; assuming RTC is also present");
         }
 
+        let has_accelerometer = rom.get(GAME_CODE_ADDRESS).copied() == Some(b'K');
+        if has_accelerometer {
+            log::info!("Detected accelerometer cartridge");
+        }
+
         // TODO allow forcing RTC?
+        let rtc =
+            has_solar_sensor.then(|| initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new));
+        let solar = has_solar_sensor.then(SolarSensor::new);
+        let accelerometer = has_accelerometer.then(Accelerometer::new);
 
         Self {
             rom: Rom(rom.into_boxed_slice()),
@@ -244,9 +255,8 @@ impl Cartridge {
             rw_memory_dirty: false,
             min_eeprom_address,
             gpio: GpioPort::new(),
-            rtc: has_solar_sensor
-                .then(|| initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new)),
-            solar: has_solar_sensor.then(SolarSensor::new),
+            gpio_peripherals: GpioPeripherals { rtc, solar },
+            accelerometer,
             initial_save,
             initial_rtc,
         }
@@ -325,7 +335,7 @@ impl Cartridge {
 
     fn try_gpio_read(&mut self, address: u32) -> Option<u16> {
         match address {
-            0x080000C4 => self.gpio.read_data(self.rtc.as_ref(), self.solar.as_ref()),
+            0x080000C4 => self.gpio.read_data(&self.gpio_peripherals),
             0x080000C6 => self.gpio.read_pin_directions(),
             0x080000C8 => self.gpio.read_mode(),
             _ => None,
@@ -359,13 +369,13 @@ impl Cartridge {
     }
 
     fn gpio_write(&mut self, address: u32, value: u16) {
-        self.rtc.get_or_insert_with(|| {
+        self.gpio_peripherals.rtc.get_or_insert_with(|| {
             log::info!("Auto-detected RTC based on write to ${address:07X}");
             self.initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new)
         });
 
         match address {
-            0x080000C4 => self.gpio.write_data(value, self.rtc.as_mut(), self.solar.as_mut()),
+            0x080000C4 => self.gpio.write_data(value, &mut self.gpio_peripherals),
             0x080000C6 => self.gpio.write_pin_directions(value),
             0x080000C8 => self.gpio.write_mode(value),
             _ => {}
@@ -424,6 +434,11 @@ impl Cartridge {
     pub fn read_sram(&mut self, address: u32) -> u8 {
         debug_assert!((0x0E000000..0x10000000).contains(&address));
 
+        if let Some(accelerometer) = &self.accelerometer {
+            // Both accelerometer games have EEPROM, SRAM area maps exclusively to accelerometer
+            return accelerometer.read(address).unwrap_or(0xFF);
+        }
+
         if matches!(self.rw_memory, RwMemory::Unknown) {
             self.rw_memory = RwMemory::new_sram(self.initial_save.as_ref());
             log::info!("Auto-detected save memory type as SRAM due to read ${address:08X}");
@@ -446,6 +461,12 @@ impl Cartridge {
 
     pub fn write_sram(&mut self, address: u32, value: u8) {
         debug_assert!((0x0E000000..0x10000000).contains(&address));
+
+        if let Some(accelerometer) = &mut self.accelerometer {
+            // Both accelerometer games have EEPROM, SRAM area maps exclusively to accelerometer
+            accelerometer.write(address, value);
+            return;
+        }
 
         if matches!(self.rw_memory, RwMemory::Unknown) {
             if address & 0xFFFF == 0x5555 && value == 0xAA {
@@ -494,20 +515,30 @@ impl Cartridge {
         }
     }
 
+    pub fn update_inputs(&mut self, inputs: GbaInputs) {
+        if let Some(accelerometer) = &mut self.accelerometer {
+            accelerometer.set_inputs(inputs);
+        }
+    }
+
     pub fn update_rtc_time(&mut self, cycles: u64, interrupts: &mut InterruptRegisters) {
-        if let Some(rtc) = &mut self.rtc {
+        if let Some(rtc) = &mut self.gpio_peripherals.rtc {
             rtc.update_time(cycles, interrupts);
         }
     }
 
     pub fn rtc(&self) -> Option<impl Encode> {
-        self.rtc.as_ref()
+        self.gpio_peripherals.rtc.as_ref()
     }
 
     pub fn set_solar_brightness(&mut self, brightness: u8) {
-        if let Some(solar) = &mut self.solar {
+        if let Some(solar) = &mut self.gpio_peripherals.solar {
             solar.set_brightness(brightness);
         }
+    }
+
+    pub fn has_accelerometer(&self) -> bool {
+        self.accelerometer.is_some()
     }
 
     pub fn debug_rom_view(&mut self) -> impl DebugMemoryView {

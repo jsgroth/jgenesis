@@ -311,6 +311,7 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
         }
 
         self.bus.inputs.update_inputs(inputs, self.bus.state.cycles, &mut self.bus.interrupts);
+        self.bus.cartridge.update_inputs(inputs);
         self.bus.cartridge.set_solar_brightness(inputs.solar.brightness);
 
         // TODO halt should let the CPU execute for 1 more cycle before halting
@@ -427,5 +428,9 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
             height: ppu::SCREEN_HEIGHT.into(),
             fallback_aspect_ratio: self.config.aspect_ratio.to_pixel_aspect_ratio().is_none(),
         }
+    }
+
+    fn needs_accelerometer(&self) -> bool {
+        self.bus.cartridge.has_accelerometer()
     }
 }

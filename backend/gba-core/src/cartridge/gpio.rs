@@ -18,18 +18,19 @@ pub struct GpioPort {
     mode: GpioMode,
 }
 
+#[derive(Debug, Clone, Encode, Decode)]
+pub struct GpioPeripherals {
+    pub rtc: Option<SeikoRealTimeClock>,
+    pub solar: Option<SolarSensor>,
+}
+
 impl GpioPort {
     pub fn new() -> Self {
         Self { pin_directions: [GpioPinDirection::default(); 4], mode: GpioMode::default() }
     }
 
     // $080000C4
-    pub fn write_data(
-        &mut self,
-        value: u16,
-        rtc: Option<&mut SeikoRealTimeClock>,
-        solar: Option<&mut SolarSensor>,
-    ) {
+    pub fn write_data(&mut self, value: u16, peripherals: &mut GpioPeripherals) {
         let pin = |i: u8| match self.pin_directions[i as usize] {
             GpioPinDirection::Input => true,
             GpioPinDirection::Output => value.bit(i),
@@ -37,32 +38,30 @@ impl GpioPort {
 
         log::trace!("GPIO data write: {:04b}", value & 0b1111);
 
-        if let Some(rtc) = rtc {
+        if let Some(rtc) = &mut peripherals.rtc {
             rtc.write(RtcWrite { chip_select: pin(2), clock: pin(0), data: pin(1) });
         }
 
-        if let Some(solar) = solar {
+        if let Some(solar) = &mut peripherals.solar {
             solar.write(SolarSensorWrite { reset: pin(1), clock: pin(0) });
         }
     }
 
     // $080000C4
-    pub fn read_data(
-        &self,
-        rtc: Option<&SeikoRealTimeClock>,
-        solar: Option<&SolarSensor>,
-    ) -> Option<u16> {
+    pub fn read_data(&self, peripherals: &GpioPeripherals) -> Option<u16> {
         if self.mode == GpioMode::WriteOnly {
             return None;
         }
 
         let data1 = match self.pin_directions[1] {
-            GpioPinDirection::Input => rtc.is_none_or(SeikoRealTimeClock::read),
+            GpioPinDirection::Input => {
+                peripherals.rtc.as_ref().is_none_or(SeikoRealTimeClock::read)
+            }
             GpioPinDirection::Output => true,
         };
 
         let data3 = match self.pin_directions[3] {
-            GpioPinDirection::Input => solar.is_none_or(SolarSensor::read),
+            GpioPinDirection::Input => peripherals.solar.as_ref().is_none_or(SolarSensor::read),
             GpioPinDirection::Output => true,
         };
 
