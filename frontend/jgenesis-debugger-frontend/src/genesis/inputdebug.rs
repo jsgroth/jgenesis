@@ -57,7 +57,7 @@ pub fn render_debug_window(
                             PinDirection::Input => "Input",
                             PinDirection::Output => "Output",
                         });
-                        ui.label(["0", "1"][usize::from(pin.value)]);
+                        ui.label(bool_str(pin.value));
                         ui.end_row();
                     }
                 });
@@ -106,8 +106,16 @@ pub fn render_debug_window(
         });
 }
 
+fn bool_str(b: bool) -> &'static str {
+    ["0", "1"][usize::from(b)]
+}
+
 fn three_button_view(ui: &mut Ui, th: bool, port_label: &str) {
     Grid::new(format!("{port_label}_controller_grid")).num_columns(2).show(ui, |ui| {
+        ui.label("TH");
+        ui.label(bool_str(th));
+        ui.end_row();
+
         ui.label("Data");
         ui.label(if th { "B, C, D-Pad" } else { "A, Start" });
         ui.end_row();
@@ -116,15 +124,26 @@ fn three_button_view(ui: &mut Ui, th: bool, port_label: &str) {
 
 fn six_button_view(ui: &mut Ui, th: bool, counter: u8, port_label: &str) {
     Grid::new(format!("{port_label}_controller_grid")).num_columns(2).show(ui, |ui| {
-        ui.label("Counter");
+        ui.label("Internal Counter");
         ui.label(counter.to_string());
+        ui.end_row();
+
+        ui.label("TH");
+        ui.label(bool_str(th));
+        ui.end_row();
+
+        ui.label("Cycle Step");
+        ui.label((2 * counter + u8::from(!th)).to_string());
         ui.end_row();
 
         ui.label("Data");
         ui.label(match (counter, th) {
+            (0..=2 | 4, true) => "B, C, D-Pad",
+            (0 | 1 | 4, false) => "A, Start",
+            (2, false) => "A, Start, all 0s in low bits",
             (3, true) => "X, Y, Z, Mode",
-            (_, true) => "B, C, D-Pad",
-            (_, false) => "A, Start",
+            (3, false) => "A, Start, all 1s in low bits",
+            _ => "(invalid)",
         });
         ui.end_row();
     });
