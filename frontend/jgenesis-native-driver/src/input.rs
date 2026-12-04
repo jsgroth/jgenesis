@@ -1,7 +1,9 @@
+use crate::config::CommonConfig;
 use jgenesis_common::frontend::DisplayInfo;
 use jgenesis_common::input::Player;
 use jgenesis_native_config::input::{
-    AxisDirection, GamepadAction, GenericInput, HatDirection, Hotkey, KeyboardInput,
+    AccelerometerControl, AxisDirection, GamepadAction, GamepadAxis, GenericInput, HatDirection,
+    Hotkey, KeyboardInput,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use sdl3::event::{Event, WindowEvent};
@@ -101,7 +103,7 @@ pub enum InputEvent<Button> {
     AnalogValueChange { button: Button, player: Player, value: i16 },
     MouseMotion { position: (f32, f32), delta: (f32, f32), display_info: DisplayInfo },
     MouseLeave,
-    Accelerometer { acceleration: [f32; 3] },
+    Accelerometer { acceleration: [f32; 2] },
     Hotkey { hotkey: Hotkey, pressed: bool },
 }
 
@@ -642,9 +644,16 @@ where
     }
 }
 
+struct AccelerometerState {
+    control: AccelerometerControl,
+    invert_axes: bool,
+    current_value: [f32; 2],
+}
+
 pub(crate) struct InputMapper<Button> {
     joysticks: Rc<RefCell<Joysticks>>,
     axis_deadzone: i16,
+    accelerometer: AccelerometerState,
     state: InputMapperState<Button>,
 }
 
@@ -654,26 +663,42 @@ where
 {
     pub fn new(
         joysticks: Rc<RefCell<Joysticks>>,
-        axis_deadzone: i16,
+        config: &CommonConfig,
         button_mappings: &[((Button, Player), &Vec<GenericInput>)],
         turbo_mappings: &[((Button, Player), &Vec<GenericInput>)],
-        hotkey_mappings: &[(Hotkey, &Vec<GenericInput>)],
     ) -> Self {
         let mut state = InputMapperState::new();
-        state.update_mappings(button_mappings, turbo_mappings, hotkey_mappings);
+        let hotkey_mappings = config.hotkey_config.to_mapping_vec();
+        state.update_mappings(button_mappings, turbo_mappings, &hotkey_mappings);
 
-        Self { joysticks, axis_deadzone, state }
+        Self {
+            joysticks,
+            axis_deadzone: config.axis_deadzone,
+            accelerometer: AccelerometerState {
+                control: config.accelerometer_control,
+                invert_axes: config.invert_accelerometer_axes,
+                current_value: [0.0; 2],
+            },
+            state,
+        }
     }
 
     pub fn update_mappings(
         &mut self,
-        axis_deadzone: i16,
+        config: &CommonConfig,
         button_mappings: &[((Button, Player), &Vec<GenericInput>)],
         turbo_mappings: &[((Button, Player), &Vec<GenericInput>)],
-        hotkey_mappings: &[(Hotkey, &Vec<GenericInput>)],
     ) {
-        self.axis_deadzone = axis_deadzone;
-        self.state.update_mappings(button_mappings, turbo_mappings, hotkey_mappings);
+        if config.accelerometer_control != self.accelerometer.control {
+            self.accelerometer.current_value = [0.0; 2];
+        }
+
+        self.axis_deadzone = config.axis_deadzone;
+        self.accelerometer.control = config.accelerometer_control;
+        self.accelerometer.invert_axes = config.invert_accelerometer_axes;
+
+        let hotkey_mappings = config.hotkey_config.to_mapping_vec();
+        self.state.update_mappings(button_mappings, turbo_mappings, &hotkey_mappings);
     }
 
     pub fn handle_event(
@@ -774,21 +799,47 @@ where
             Event::JoyAxisMotion { which, axis_idx, value, .. } => {
                 let Some(gamepad_idx) = joysticks.map_to_device_id(which) else { return };
                 self.state.handle_axis_input(self.axis_deadzone, gamepad_idx, axis_idx, value);
+
+                if let AccelerometerControl::JoystickAxis { x, y } = self.accelerometer.control {
+                    let axis = GamepadAxis { gamepad_idx, axis_idx };
+
+                    if axis == x {
+                        self.accelerometer.current_value[0] = joy_axis_to_acceleration(value);
+                        self.push_accelerometer_event();
+                    }
+
+                    if axis == y {
+                        self.accelerometer.current_value[1] = joy_axis_to_acceleration(value);
+                        self.push_accelerometer_event();
+                    }
+                }
             }
             Event::JoyHatMotion { which, hat_idx, state, .. } => {
                 let Some(gamepad_idx) = joysticks.map_to_device_id(which) else { return };
                 self.state.handle_hat_input(gamepad_idx, hat_idx, state);
             }
-            Event::GamepadSensorUpdated { sensor: SensorType::Accelerometer, data, .. } => {
-                self.input_events()
-                    .borrow_mut()
-                    .push(InputEvent::Accelerometer { acceleration: data });
+            Event::GamepadSensorUpdated { sensor: SensorType::Accelerometer, data, .. }
+                if self.accelerometer.control == AccelerometerControl::Accelerometer =>
+            {
+                // GBC/GBA X and Y axes match SDL X and Z axes respectively (left/right and farther/nearer)
+                let [x, _, y] = data;
+                self.accelerometer.current_value = [x, y];
+                self.push_accelerometer_event();
             }
             Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
                 self.state.unset_all_gamepad_inputs();
             }
             _ => {}
         }
+    }
+
+    fn push_accelerometer_event(&self) {
+        let acceleration = if self.accelerometer.invert_axes {
+            self.accelerometer.current_value.map(|v| -v)
+        } else {
+            self.accelerometer.current_value
+        };
+        self.input_events().borrow_mut().push(InputEvent::Accelerometer { acceleration });
     }
 
     pub fn toggle_turbo_states(&mut self) {
@@ -799,6 +850,15 @@ where
     pub fn input_events(&self) -> Rc<RefCell<Vec<InputEvent<Button>>>> {
         Rc::clone(&self.state.input_events)
     }
+}
+
+fn joy_axis_to_acceleration(value: i16) -> f32 {
+    // Accelerometer axes are inverted compared to joystick axes. For example, tilting left is -X
+    // on a joystick but should register +X on an accelerometer (acceleration towards the right).
+    //
+    // Since GBC/GBA games only use accelerometers as tilt sensors, make full tilt register as
+    // acceleration due to gravity
+    -f32::from(value) / 32768.0 * 9.80665
 }
 
 impl<Button> InputMapper<Button> {

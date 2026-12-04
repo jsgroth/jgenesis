@@ -91,9 +91,7 @@ impl MappableInputs<GameBoyButton> for GameBoyInputs {
     }
 
     #[inline]
-    fn handle_accelerometer_update(&mut self, acceleration: [f32; 3]) {
-        // MBC7 X and Y axes correspond to SDL X and Z axes (left/right and farther/closer)
-        let [x, _, y] = acceleration;
+    fn handle_accelerometer_update(&mut self, [x, y]: [f32; 2]) {
         if let Ok(x) = FiniteF32::try_from(x)
             && let Ok(y) = FiniteF32::try_from(y)
         {

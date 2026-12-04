@@ -12,6 +12,7 @@ use jgenesis_common::frontend::{ColorCorrection, FiniteF32, WindowSize};
 use jgenesis_native_config::common::{
     ApplyPatches, ConfigSavePath, HideMouseCursor, PauseEmulator, SavePath,
 };
+use jgenesis_native_config::input::AccelerometerControl;
 use jgenesis_native_config::input::mappings::PceInputConfig;
 use jgenesis_native_config::input::mappings::{
     GameBoyInputConfig, GbaInputConfig, GenesisInputConfig, HotkeyConfig, NesInputConfig,
@@ -79,6 +80,8 @@ pub struct CommonConfig {
     pub borderless_window: bool,
     pub initial_window_size: NonZeroU8,
     pub axis_deadzone: i16,
+    pub accelerometer_control: AccelerometerControl,
+    pub invert_accelerometer_axes: bool,
     #[cfg_display(indent_nested)]
     pub hotkey_config: HotkeyConfig,
     pub pause_emulator: PauseEmulator,
@@ -343,6 +346,8 @@ impl AppConfigExt for AppConfig {
             borderless_window: self.common.borderless_window,
             initial_window_size: self.common.initial_window_size,
             axis_deadzone: self.input.axis_deadzone,
+            accelerometer_control: self.input.accelerometer_control(),
+            invert_accelerometer_axes: self.input.invert_accelerometer_axes,
             hotkey_config: self.input.hotkeys.clone(),
             pause_emulator: self.common.pause_emulator,
             hide_mouse_cursor: self.common.hide_mouse_cursor,

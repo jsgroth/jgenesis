@@ -10,7 +10,6 @@ use genesis_config::{GenesisButton, GenesisControllerType};
 use jgenesis_common::input::Player;
 use jgenesis_native_config::common::CommonAppConfig;
 use jgenesis_native_config::genesis::GenesisAppConfig;
-use jgenesis_native_config::input::InputAppConfig;
 use jgenesis_native_config::input::mappings::{
     GameBoyInputMapping, GbaInputMapping, GbaJoypadMapping, GbaSolarMapping,
     GenesisControllerMapping, GenesisInputMapping, HotkeyMapping, NesControllerMapping,
@@ -18,6 +17,7 @@ use jgenesis_native_config::input::mappings::{
     SmsGgInputMapping, SnesControllerMapping, SnesControllerType, SnesInputMapping,
 };
 use jgenesis_native_config::input::mappings::{PceInputMapping, PceJoypadMapping};
+use jgenesis_native_config::input::{ConfigAccelerometerControl, GamepadAxis, InputAppConfig};
 use jgenesis_native_config::input::{GenericInput, Hotkey};
 use jgenesis_native_config::snes::SnesAppConfig;
 use nes_config::NesButton;
@@ -108,6 +108,28 @@ impl InputMappingSet {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AxisOnlyInput {
+    AccelerometerX,
+    AccelerometerY,
+}
+
+impl AxisOnlyInput {
+    pub fn access_value(self, config: &mut InputAppConfig) -> &mut GamepadAxis {
+        match self {
+            Self::AccelerometerX => &mut config.accelerometer_x_axis,
+            Self::AccelerometerY => &mut config.accelerometer_y_axis,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AccelerometerX => "Accelerometer X",
+            Self::AccelerometerY => "Accelerometer Y",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GenericButton {
     SmsGg(SmsGgButton, Player),
     Genesis(GenesisButton, Player),
@@ -117,6 +139,7 @@ pub enum GenericButton {
     Gba(GbaButton),
     Pce(PceButton, Player),
     Hotkey(Hotkey),
+    AxisOnly(AxisOnlyInput),
 }
 
 impl GenericButton {
@@ -130,6 +153,7 @@ impl GenericButton {
             Self::Gba(button) => button.label(),
             Self::Pce(button, _) => button.label(),
             Self::Hotkey(hotkey) => hotkey.label(),
+            Self::AxisOnly(axis) => axis.label(),
         }
     }
 
@@ -151,6 +175,7 @@ impl GenericButton {
             Self::Gba(button) => access_gba_value(mapping, button, false, config),
             Self::Pce(button, player) => access_pce_value(mapping, button, player, false, config),
             Self::Hotkey(hotkey) => Some(access_hotkey(mapping, hotkey, config)),
+            Self::AxisOnly(_) => None,
         }
     }
 
@@ -222,6 +247,10 @@ impl GenericButton {
         } else {
             self.access_value(mapping, config)
         }
+    }
+
+    pub fn is_axis_only(self) -> bool {
+        matches!(self, Self::AxisOnly(_))
     }
 }
 
@@ -365,6 +394,69 @@ impl App {
                     self.state.help_text.insert(WINDOW, helptext::AXIS_DEADZONE);
                 }
             });
+
+            let rect = ui
+                .group(|ui| {
+                    ui.label("Accelerometer control");
+
+                    ui.horizontal(|ui| {
+                        for (value, label) in [
+                            (ConfigAccelerometerControl::Accelerometer, "Gamepad accelerometer"),
+                            (ConfigAccelerometerControl::JoystickAxis, "Joystick axes"),
+                        ] {
+                            ui.radio_value(
+                                &mut self.config.input.accelerometer_control,
+                                value,
+                                label,
+                            );
+                        }
+                    });
+
+                    ui.add_enabled_ui(
+                        self.config.input.accelerometer_control
+                            == ConfigAccelerometerControl::JoystickAxis
+                            && self.state.input_collection.is_none(),
+                        |ui| {
+                            for (value, axis, label) in [
+                                (
+                                    self.config.input.accelerometer_x_axis,
+                                    AxisOnlyInput::AccelerometerX,
+                                    "X:",
+                                ),
+                                (
+                                    self.config.input.accelerometer_y_axis,
+                                    AxisOnlyInput::AccelerometerY,
+                                    "Y:",
+                                ),
+                            ] {
+                                ui.horizontal(|ui| {
+                                    ui.add_space(10.0);
+                                    ui.label(label);
+
+                                    if ui.button(value.to_string()).clicked() {
+                                        self.state.input_collection =
+                                            Some(InputCollectionState::new(
+                                                &self.joysticks.borrow(),
+                                                vec![GenericButton::AxisOnly(axis)],
+                                                InputMappingSet::One,
+                                                false,
+                                            ));
+                                    }
+                                });
+                            }
+                        },
+                    );
+
+                    ui.checkbox(
+                        &mut self.config.input.invert_accelerometer_axes,
+                        "Invert accelerometer axes",
+                    );
+                })
+                .response
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(WINDOW, helptext::ACCELEROMETER_CONTROL);
+            }
 
             self.render_help_text(ui, WINDOW);
         });

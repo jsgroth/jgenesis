@@ -491,10 +491,9 @@ where
 
         let input_mapper = InputMapper::new(
             Rc::clone(&sdl.joysticks),
-            common_config.axis_deadzone,
+            &common_config,
             &button_mappings,
             &turbo_mappings,
-            &common_config.hotkey_config.to_mapping_vec(),
         );
 
         let hotkey_state = HotkeyState::new(&common_config, debug_fn);

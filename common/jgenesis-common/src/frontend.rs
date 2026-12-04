@@ -325,10 +325,9 @@ pub trait MappableInputs<Button> {
     // Acceleration values follow SDL's scheme, in m/s² units
     // From - to +:
     //   X axis is left to right
-    //   Y axis is bottom to top
-    //   Z axis is farther to closer
+    //   Y axis is farther to closer (matches SDL Z axis)
     #[allow(unused_variables)]
-    fn handle_accelerometer_update(&mut self, acceleration: [f32; 3]) {}
+    fn handle_accelerometer_update(&mut self, acceleration: [f32; 2]) {}
 
     #[allow(unused_variables)]
     fn modal_for_input(&self, button: Button, player: Player, pressed: bool) -> Option<Modal> {

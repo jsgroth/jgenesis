@@ -16,6 +16,14 @@ pub const AXIS_DEADZONE: HelpText = HelpText {
     ],
 };
 
+pub const ACCELEROMETER_CONTROL: HelpText = HelpText {
+    heading: "Accelerometer Control",
+    text: &[
+        "How to control emulated accelerometers, used in some GBC and GBA games as tilt sensors.",
+        "Inverting the axes emulates having the accelerometer plugged into a bottom cartridge slot, as with a GBA SP or DS.",
+    ],
+};
+
 pub const OPPOSING_JOYPAD_DIRECTIONS: HelpText = HelpText {
     heading: "Allow Opposing Gamepad Directions",
     text: &["Whether to allow games to see Left+Right or Up+Down inputs pressed simultaneously."],

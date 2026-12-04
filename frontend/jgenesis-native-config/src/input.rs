@@ -351,6 +351,40 @@ impl Hotkey {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GamepadAxis {
+    pub gamepad_idx: u32,
+    pub axis_idx: u8,
+}
+
+impl Display for GamepadAxis {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Gamepad {} Axis {}", self.gamepad_idx, self.axis_idx)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, EnumDisplay, Serialize, Deserialize)]
+pub enum ConfigAccelerometerControl {
+    #[default]
+    Accelerometer,
+    JoystickAxis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccelerometerControl {
+    Accelerometer,
+    JoystickAxis { x: GamepadAxis, y: GamepadAxis },
+}
+
+impl Display for AccelerometerControl {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Accelerometer => write!(f, "Accelerometer"),
+            Self::JoystickAxis { x, y } => write!(f, "JoystickAxis {{ x: {x}, y: {y} }}"),
+        }
+    }
+}
+
 #[deserialize_default_on_error]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -364,6 +398,10 @@ pub struct InputAppConfig {
     pub pc_engine: PceInputConfig,
     pub hotkeys: HotkeyConfig,
     pub axis_deadzone: i16,
+    pub accelerometer_control: ConfigAccelerometerControl,
+    pub invert_accelerometer_axes: bool,
+    pub accelerometer_x_axis: GamepadAxis,
+    pub accelerometer_y_axis: GamepadAxis,
 }
 
 const DEFAULT_AXIS_DEADZONE: i16 = 8000;
@@ -380,6 +418,24 @@ impl Default for InputAppConfig {
             pc_engine: PceInputConfig::default(),
             hotkeys: HotkeyConfig::default(),
             axis_deadzone: DEFAULT_AXIS_DEADZONE,
+            accelerometer_control: ConfigAccelerometerControl::default(),
+            invert_accelerometer_axes: false,
+            accelerometer_x_axis: GamepadAxis { gamepad_idx: 0, axis_idx: 0 },
+            accelerometer_y_axis: GamepadAxis { gamepad_idx: 0, axis_idx: 1 },
+        }
+    }
+}
+
+impl InputAppConfig {
+    #[inline]
+    #[must_use]
+    pub fn accelerometer_control(&self) -> AccelerometerControl {
+        match self.accelerometer_control {
+            ConfigAccelerometerControl::Accelerometer => AccelerometerControl::Accelerometer,
+            ConfigAccelerometerControl::JoystickAxis => AccelerometerControl::JoystickAxis {
+                x: self.accelerometer_x_axis,
+                y: self.accelerometer_y_axis,
+            },
         }
     }
 }

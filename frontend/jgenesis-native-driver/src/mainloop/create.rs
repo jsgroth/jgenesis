@@ -250,10 +250,9 @@ impl<Emulator: CreatableEmulator> NativeEmulator<Emulator> {
         self.update_and_reload_config(common_config, Emulator::emulator_config(&config))?;
 
         self.input_mapper.update_mappings(
-            common_config.axis_deadzone,
+            common_config,
             &Emulator::input_mappings(&config),
             &Emulator::turbo_input_mappings(&config),
-            &common_config.hotkey_config.to_mapping_vec(),
         );
 
         Emulator::reload_native_config(self, &config)

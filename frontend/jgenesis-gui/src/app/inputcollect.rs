@@ -2,7 +2,8 @@ use crate::app::GenericButton;
 use crate::app::input::InputMappingSet;
 use egui::{RichText, Window};
 use jgenesis_native_config::input::{
-    AxisDirection, GamepadAction, GenericInput, HatDirection, InputAppConfig, KeyboardInput,
+    AxisDirection, GamepadAction, GamepadAxis, GenericInput, HatDirection, InputAppConfig,
+    KeyboardInput,
 };
 use jgenesis_native_driver::input::Joysticks;
 use sdl3::event::{Event, WindowEvent};
@@ -257,11 +258,19 @@ impl InputCollectionState {
 
             log::info!("Received input {input:?} for button {button:?}");
 
-            if !input.is_empty()
-                && let Some(value) =
+            if !input.is_empty() {
+                if let Some(value) =
                     button.access_value_maybe_turbo(self.mapping, input_config, self.turbo)
-            {
-                *value = Some(input);
+                {
+                    *value = Some(input);
+                } else if let GenericButton::AxisOnly(axis) = button
+                    && let GenericInput::Gamepad {
+                        gamepad_idx,
+                        action: GamepadAction::Axis(axis_idx, _),
+                    } = input[0]
+                {
+                    *axis.access_value(input_config) = GamepadAxis { gamepad_idx, axis_idx };
+                }
             }
 
             self.buttons.remove(0);
@@ -283,6 +292,8 @@ impl InputCollectionState {
             log::error!("Error adding/removing joystick: {err}");
         }
 
+        let button = self.buttons[0];
+
         match *event {
             Event::Quit { .. } => {
                 self.aborted = true;
@@ -294,6 +305,7 @@ impl InputCollectionState {
             }
             Event::KeyDown { keycode, scancode, window_id, .. }
                 if window_id == gui_window_id
+                    && !button.is_axis_only()
                     && let Some(key) = keyboard_input_for(keycode, scancode)
                     && self.inputs.insert(GenericInput::Keyboard(key)) == CollectionDone::Yes =>
             {
@@ -301,6 +313,7 @@ impl InputCollectionState {
             }
             Event::KeyUp { keycode, scancode, window_id, .. }
                 if window_id == gui_window_id
+                    && !button.is_axis_only()
                     && let Some(key) = keyboard_input_for(keycode, scancode)
                     && self.inputs.contains(GenericInput::Keyboard(key)) =>
             {
@@ -318,7 +331,9 @@ impl InputCollectionState {
                     self.inputs.remove_device(gamepad_idx);
                 }
             }
-            Event::JoyButtonDown { which: joystick_id, button_idx, .. } => {
+            Event::JoyButtonDown { which: joystick_id, button_idx, .. }
+                if !button.is_axis_only() =>
+            {
                 if let Some(gamepad_idx) = joysticks.map_to_device_id(joystick_id)
                     && self.inputs.insert(GenericInput::Gamepad {
                         gamepad_idx,
@@ -328,7 +343,7 @@ impl InputCollectionState {
                     return self.consume_collected_inputs(joysticks);
                 }
             }
-            Event::JoyButtonUp { which: joystick_id, button_idx, .. } => {
+            Event::JoyButtonUp { which: joystick_id, button_idx, .. } if !button.is_axis_only() => {
                 if let Some(gamepad_idx) = joysticks.map_to_device_id(joystick_id)
                     && self.inputs.contains(GenericInput::Gamepad {
                         gamepad_idx,
@@ -355,7 +370,9 @@ impl InputCollectionState {
                     return self.consume_collected_inputs(joysticks);
                 }
             }
-            Event::JoyHatMotion { which: joystick_id, hat_idx, state, .. } => {
+            Event::JoyHatMotion { which: joystick_id, hat_idx, state, .. }
+                if !button.is_axis_only() =>
+            {
                 let gamepad_idx = joysticks.map_to_device_id(joystick_id)?;
 
                 if state == HatState::Centered {
@@ -382,6 +399,7 @@ impl InputCollectionState {
             }
             Event::MouseButtonDown { mouse_btn, window_id, .. }
                 if window_id == gui_window_id
+                    && !button.is_axis_only()
                     && self.mouse_over_window
                     && self.inputs.insert(GenericInput::Mouse(mouse_btn))
                         == CollectionDone::Yes =>
@@ -390,6 +408,7 @@ impl InputCollectionState {
             }
             Event::MouseButtonUp { mouse_btn, window_id, .. }
                 if window_id == gui_window_id
+                    && !button.is_axis_only()
                     && self.mouse_over_window
                     && self.inputs.contains(GenericInput::Mouse(mouse_btn)) =>
             {
@@ -513,12 +532,16 @@ fn render_input_window(joysticks: &Joysticks, button: GenericButton, ui: &mut eg
 
         ui.add_space(10.0);
 
-        ui.label(
-            format!(
-                "Press a key, a gamepad input, or a mouse button. Mouse clicks must be on this window. Combinations of up to {} inputs simultaneously are supported.",
-                jgenesis_native_driver::input::MAX_MAPPING_LEN,
-            )
-        );
+        if button.is_axis_only() {
+            ui.label("Press a gamepad axis direction.");
+        } else {
+            ui.label(
+                format!(
+                    "Press a key, a gamepad input, or a mouse button. Mouse clicks must be on this window. Combinations of up to {} inputs simultaneously are supported.",
+                    jgenesis_native_driver::input::MAX_MAPPING_LEN,
+                )
+            );
+        }
 
         ui.add_space(10.0);
 
