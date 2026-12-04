@@ -2,8 +2,8 @@ use crate::config::CommonConfig;
 use jgenesis_common::frontend::DisplayInfo;
 use jgenesis_common::input::Player;
 use jgenesis_native_config::input::{
-    AccelerometerControl, AxisDirection, GamepadAction, GamepadAxis, GenericInput, HatDirection,
-    Hotkey, KeyboardInput,
+    AccelerometerControl, AxisDirection, GamepadAction, GamepadAxis, GenericInput, GyroControl,
+    HatDirection, Hotkey, KeyboardInput,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use sdl3::event::{Event, WindowEvent};
@@ -104,6 +104,7 @@ pub enum InputEvent<Button> {
     MouseMotion { position: (f32, f32), delta: (f32, f32), display_info: DisplayInfo },
     MouseLeave,
     Accelerometer { acceleration: [f32; 2] },
+    Gyroscope { rotation: f32 },
     Hotkey { hotkey: Hotkey, pressed: bool },
 }
 
@@ -125,6 +126,7 @@ pub struct Joysticks {
     device_id_to_idx: FxHashMap<u32, usize>,
     open_gamepads: FxHashMap<JoystickId, Gamepad>,
     accelerometer_enabled: bool,
+    gyro_enabled: bool,
 }
 
 impl Joysticks {
@@ -138,6 +140,7 @@ impl Joysticks {
             device_id_to_idx: FxHashMap::default(),
             open_gamepads: FxHashMap::default(),
             accelerometer_enabled: false,
+            gyro_enabled: false,
         }
     }
 
@@ -210,6 +213,10 @@ impl Joysticks {
 
         if self.accelerometer_enabled && gamepad_has_sensor(&gamepad, SensorType::Accelerometer) {
             gamepad.sensor_set_enabled(SensorType::Accelerometer, true)?;
+        }
+
+        if self.gyro_enabled && gamepad_has_sensor(&gamepad, SensorType::Gyroscope) {
+            gamepad.sensor_set_enabled(SensorType::Gyroscope, true)?;
         }
 
         log::debug!(
@@ -285,12 +292,36 @@ impl Joysticks {
         self.accelerometer_enabled = enabled;
 
         if prev_enabled != enabled {
-            for gamepad in self.open_gamepads.values() {
-                if gamepad_has_sensor(gamepad, SensorType::Accelerometer)
-                    && gamepad.sensor_enabled(SensorType::Accelerometer) != enabled
-                {
-                    gamepad.sensor_set_enabled(SensorType::Accelerometer, enabled)?;
-                }
+            self.set_sensor_type_enabled(SensorType::Accelerometer, enabled)?;
+        }
+
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Propagates any errors returned by SDL when enabling or disabling gyro sensors.
+    pub fn set_gyro_enabled(&mut self, enabled: bool) -> Result<(), IntegerOrSdlError> {
+        let prev_enabled = self.gyro_enabled;
+        self.gyro_enabled = enabled;
+
+        if prev_enabled != enabled {
+            self.set_sensor_type_enabled(SensorType::Gyroscope, enabled)?;
+        }
+
+        Ok(())
+    }
+
+    fn set_sensor_type_enabled(
+        &mut self,
+        sensor_type: SensorType,
+        enabled: bool,
+    ) -> Result<(), IntegerOrSdlError> {
+        for gamepad in self.open_gamepads.values() {
+            if gamepad_has_sensor(gamepad, sensor_type)
+                && gamepad.sensor_enabled(sensor_type) != enabled
+            {
+                gamepad.sensor_set_enabled(sensor_type, enabled)?;
             }
         }
 
@@ -650,10 +681,17 @@ struct AccelerometerState {
     current_value: [f32; 2],
 }
 
+struct GyroState {
+    control: GyroControl,
+    sensitivity: f32,
+    invert_joy_axis: bool,
+}
+
 pub(crate) struct InputMapper<Button> {
     joysticks: Rc<RefCell<Joysticks>>,
     axis_deadzone: i16,
     accelerometer: AccelerometerState,
+    gyro: GyroState,
     state: InputMapperState<Button>,
 }
 
@@ -679,6 +717,11 @@ where
                 invert_axes: config.invert_accelerometer_axes,
                 current_value: [0.0; 2],
             },
+            gyro: GyroState {
+                control: config.gyro_control,
+                sensitivity: config.gyro_sensitivity,
+                invert_joy_axis: config.invert_gyro_joy_axis,
+            },
             state,
         }
     }
@@ -696,6 +739,9 @@ where
         self.axis_deadzone = config.axis_deadzone;
         self.accelerometer.control = config.accelerometer_control;
         self.accelerometer.invert_axes = config.invert_accelerometer_axes;
+        self.gyro.control = config.gyro_control;
+        self.gyro.sensitivity = config.gyro_sensitivity;
+        self.gyro.invert_joy_axis = config.invert_gyro_joy_axis;
 
         let hotkey_mappings = config.hotkey_config.to_mapping_vec();
         self.state.update_mappings(button_mappings, turbo_mappings, &hotkey_mappings);
@@ -813,6 +859,16 @@ where
                         self.push_accelerometer_event();
                     }
                 }
+
+                if let GyroControl::JoystickAxis(gyro_axis) = self.gyro.control {
+                    let axis = GamepadAxis { gamepad_idx, axis_idx };
+                    if axis == gyro_axis {
+                        self.push_gyro_event(joy_axis_to_rotation(
+                            value,
+                            self.gyro.invert_joy_axis,
+                        ));
+                    }
+                }
             }
             Event::JoyHatMotion { which, hat_idx, state, .. } => {
                 let Some(gamepad_idx) = joysticks.map_to_device_id(which) else { return };
@@ -825,6 +881,12 @@ where
                 let [x, _, y] = data;
                 self.accelerometer.current_value = [x, y];
                 self.push_accelerometer_event();
+            }
+            Event::GamepadSensorUpdated { sensor: SensorType::Gyroscope, data, .. }
+                if self.gyro.control == GyroControl::Gyroscope =>
+            {
+                // GBA gyroscope only has a Z axis, which corresponds to SDL Y axis (bottom/top)
+                self.push_gyro_event(data[1]);
             }
             Event::JoyDeviceAdded { .. } | Event::JoyDeviceRemoved { .. } => {
                 self.state.unset_all_gamepad_inputs();
@@ -840,6 +902,12 @@ where
             self.accelerometer.current_value
         };
         self.input_events().borrow_mut().push(InputEvent::Accelerometer { acceleration });
+    }
+
+    fn push_gyro_event(&self, rotation: f32) {
+        self.input_events()
+            .borrow_mut()
+            .push(InputEvent::Gyroscope { rotation: rotation * self.gyro.sensitivity });
     }
 
     pub fn toggle_turbo_states(&mut self) {
@@ -859,6 +927,12 @@ fn joy_axis_to_acceleration(value: i16) -> f32 {
     // Since GBC/GBA games only use accelerometers as tilt sensors, make full tilt register as
     // acceleration due to gravity
     -f32::from(value) / 32768.0 * 9.80665
+}
+
+fn joy_axis_to_rotation(value: i16, invert: bool) -> f32 {
+    // Scale is arbitrary, gives a fairly high rotation speed at max axis value
+    let rotation = f32::from(value) / 32768.0 * 7.0;
+    if invert { -rotation } else { rotation }
 }
 
 impl<Button> InputMapper<Button> {

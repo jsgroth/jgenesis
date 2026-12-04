@@ -17,9 +17,9 @@ use crate::{HardwareMode, audio, ppu};
 use bincode::{Decode, Encode};
 use gb_config::{GameBoyButton, GameBoyInputs, GbAspectRatio, GbAudioResampler, GbPalette};
 use jgenesis_common::frontend::{
-    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, InputPoller,
-    PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize, TickEffect,
-    TickResult,
+    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, GamepadFeatures,
+    InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize,
+    TickEffect, TickResult,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use std::fmt::{Debug, Display};
@@ -351,7 +351,10 @@ impl EmulatorTrait for GameBoyEmulator {
         }
     }
 
-    fn needs_accelerometer(&self) -> bool {
-        self.cartridge.has_accelerometer()
+    fn needed_gamepad_features(&self) -> GamepadFeatures {
+        GamepadFeatures {
+            accelerometer: self.cartridge.has_accelerometer(),
+            ..GamepadFeatures::NONE
+        }
     }
 }

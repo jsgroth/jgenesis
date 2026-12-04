@@ -17,7 +17,9 @@ use jgenesis_native_config::input::mappings::{
     SmsGgInputMapping, SnesControllerMapping, SnesControllerType, SnesInputMapping,
 };
 use jgenesis_native_config::input::mappings::{PceInputMapping, PceJoypadMapping};
-use jgenesis_native_config::input::{ConfigAccelerometerControl, GamepadAxis, InputAppConfig};
+use jgenesis_native_config::input::{
+    ConfigAccelerometerControl, ConfigGyroControl, GamepadAxis, InputAppConfig,
+};
 use jgenesis_native_config::input::{GenericInput, Hotkey};
 use jgenesis_native_config::snes::SnesAppConfig;
 use nes_config::NesButton;
@@ -111,6 +113,7 @@ impl InputMappingSet {
 pub enum AxisOnlyInput {
     AccelerometerX,
     AccelerometerY,
+    Gyroscope,
 }
 
 impl AxisOnlyInput {
@@ -118,6 +121,7 @@ impl AxisOnlyInput {
         match self {
             Self::AccelerometerX => &mut config.accelerometer_x_axis,
             Self::AccelerometerY => &mut config.accelerometer_y_axis,
+            Self::Gyroscope => &mut config.gyro_axis,
         }
     }
 
@@ -125,6 +129,7 @@ impl AxisOnlyInput {
         match self {
             Self::AccelerometerX => "Accelerometer X",
             Self::AccelerometerY => "Accelerometer Y",
+            Self::Gyroscope => "Gyroscope",
         }
     }
 }
@@ -397,7 +402,7 @@ impl App {
 
             let rect = ui
                 .group(|ui| {
-                    ui.label("Accelerometer control");
+                    ui.label("Accelerometer control (Tilt sensor)");
 
                     ui.horizontal(|ui| {
                         for (value, label) in [
@@ -456,6 +461,67 @@ impl App {
                 .interact_rect;
             if ui.rect_contains_pointer(rect) {
                 self.state.help_text.insert(WINDOW, helptext::ACCELEROMETER_CONTROL);
+            }
+
+            let rect = ui
+                .group(|ui| {
+                    ui.label("Gyroscope control (Rotation sensor)");
+
+                    ui.horizontal(|ui| {
+                        for (value, label) in [
+                            (ConfigGyroControl::Gyroscope, "Gamepad gyroscope"),
+                            (ConfigGyroControl::JoystickAxis, "Joystick axis"),
+                        ] {
+                            ui.radio_value(&mut self.config.input.gyro_control, value, label);
+                        }
+                    });
+
+                    ui.add_enabled_ui(
+                        self.config.input.gyro_control == ConfigGyroControl::JoystickAxis
+                            && self.state.input_collection.is_none(),
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                ui.add_space(10.0);
+                                ui.label("Axis:");
+
+                                if ui.button(self.config.input.gyro_axis.to_string()).clicked() {
+                                    self.state.input_collection = Some(InputCollectionState::new(
+                                        &self.joysticks.borrow(),
+                                        vec![GenericButton::AxisOnly(AxisOnlyInput::Gyroscope)],
+                                        InputMappingSet::One,
+                                        false,
+                                    ));
+                                }
+                            });
+
+                            ui.horizontal(|ui| {
+                                ui.add_space(10.0);
+                                ui.checkbox(
+                                    &mut self.config.input.invert_gyro_joy_axis,
+                                    "Invert joystick axis",
+                                );
+                            });
+                        },
+                    );
+
+                    ui.horizontal(|ui| {
+                        ui.label("Sensitivity:");
+                        ui.add(
+                            Slider::new(&mut self.config.input.gyro_sensitivity, 0.1..=10.0)
+                                .step_by(0.1)
+                                .custom_formatter(|value, _| format!("{value:.1}")),
+                        );
+
+                        if ui.button("Default").clicked() {
+                            self.config.input.gyro_sensitivity =
+                                InputAppConfig::default().gyro_sensitivity;
+                        }
+                    });
+                })
+                .response
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(WINDOW, helptext::GYRO_CONTROL);
             }
 
             self.render_help_text(ui, WINDOW);

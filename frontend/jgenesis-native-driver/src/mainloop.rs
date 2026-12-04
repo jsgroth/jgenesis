@@ -51,7 +51,7 @@ use gb_core::api::GameBoyLoadError;
 use gba_core::api::GbaLoadError;
 use genesis_config::GenesisRegion;
 use jgenesis_common::frontend::{
-    EmulatorConfigTrait, EmulatorTrait, FrameSize, MappableInputs, WindowSize,
+    EmulatorConfigTrait, EmulatorTrait, FrameSize, GamepadFeatures, MappableInputs, WindowSize,
 };
 use jgenesis_debugger_frontend::{DebugFn, DebuggerWindow};
 use jgenesis_native_config::EguiTheme;
@@ -514,13 +514,16 @@ where
             save_writer,
         })?;
 
-        if let Err(err) =
-            sdl.joysticks.borrow_mut().set_accelerometer_enabled(runner.needs_accelerometer())
+        let GamepadFeatures { accelerometer: needs_accelerometer, gyroscope: needs_gyroscope } =
+            runner.needed_gamepad_features();
+
+        if let Err(err) = sdl.joysticks.borrow_mut().set_accelerometer_enabled(needs_accelerometer)
         {
-            log::error!(
-                "Error setting accelerometer enabled to {}: {err}",
-                runner.needs_accelerometer()
-            );
+            log::error!("Error setting accelerometer enabled to {needs_accelerometer}: {err}");
+        }
+
+        if let Err(err) = sdl.joysticks.borrow_mut().set_gyro_enabled(needs_gyroscope) {
+            log::error!("Error setting gyro enabled to {needs_gyroscope}: {err}");
         }
 
         let mut initial_window_size =
@@ -849,6 +852,9 @@ where
                 }
                 InputEvent::Accelerometer { acceleration } => {
                     self.inputs.handle_accelerometer_update(acceleration);
+                }
+                InputEvent::Gyroscope { rotation } => {
+                    self.inputs.handle_gyroscope_update(rotation);
                 }
                 InputEvent::Hotkey { hotkey, pressed } => {
                     let effect = self.handle_hotkey_event(hotkey, pressed)?;

@@ -11,7 +11,8 @@ use crate::mainloop::state::{SaveStatePaths, StateSaverThreadHandle};
 use crate::mainloop::{CreateEmulatorFn, CreatedEmulator, save, state};
 use crate::{NativeEmulatorError, NativeEmulatorResult, SaveStateMetadata};
 use jgenesis_common::frontend::{
-    AudioOutput, EmulatorTrait, Modal, Renderer, SaveWriter, TickEffect, WindowSize,
+    AudioOutput, EmulatorTrait, GamepadFeatures, Modal, Renderer, SaveWriter, TickEffect,
+    WindowSize,
 };
 use jgenesis_debugger_frontend::DebuggerRunnerProcess;
 use std::error::Error;
@@ -182,7 +183,7 @@ pub struct RunnerSpawnArgs<'a, Emulator: EmulatorTrait> {
 pub struct RunnerThreadHandle<Emulator: EmulatorTrait> {
     initial_window_title: String,
     default_window_size: WindowSize,
-    needs_accelerometer: bool,
+    needed_gamepad_features: GamepadFeatures,
     suggested_window_size: Arc<AtomicWindowSize>,
     startup_modals: Vec<Modal>,
     renderer_handle: ThreadedRendererHandle,
@@ -197,7 +198,7 @@ pub struct RunnerThreadHandle<Emulator: EmulatorTrait> {
 struct InitMessage {
     initial_window_title: String,
     default_window_size: WindowSize,
-    needs_accelerometer: bool,
+    needed_gamepad_features: GamepadFeatures,
     startup_modals: Vec<Modal>,
 }
 
@@ -264,7 +265,7 @@ pub fn spawn<Emulator: EmulatorTrait>(
                     .send(Ok(InitMessage {
                         initial_window_title: window_title,
                         default_window_size: initial_window_size,
-                        needs_accelerometer: emulator.needs_accelerometer(),
+                        needed_gamepad_features: emulator.needed_gamepad_features(),
                         startup_modals,
                     }))
                     .unwrap();
@@ -317,14 +318,14 @@ pub fn spawn<Emulator: EmulatorTrait>(
     let InitMessage {
         initial_window_title,
         default_window_size,
-        needs_accelerometer,
+        needed_gamepad_features,
         startup_modals,
     } = init_receiver.recv().unwrap()?;
 
     Ok(RunnerThreadHandle {
         initial_window_title,
         default_window_size,
-        needs_accelerometer,
+        needed_gamepad_features,
         suggested_window_size,
         startup_modals,
         renderer_handle,
@@ -405,8 +406,8 @@ impl<Emulator: EmulatorTrait> RunnerThreadHandle<Emulator> {
         self.default_window_size
     }
 
-    pub fn needs_accelerometer(&self) -> bool {
-        self.needs_accelerometer
+    pub fn needed_gamepad_features(&self) -> GamepadFeatures {
+        self.needed_gamepad_features
     }
 
     pub fn suggested_window_size(&self) -> WindowSize {

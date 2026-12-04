@@ -16,5 +16,6 @@ doc-valid-idents = [
     "HuC6260",
     "HuC6270",
     "HuC6280",
+    "WarioWare",
     "..",
 ]

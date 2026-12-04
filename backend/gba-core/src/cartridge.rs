@@ -4,6 +4,7 @@ mod accelerometer;
 mod eeprom;
 mod flashrom;
 mod gpio;
+mod gyro;
 mod rtc;
 mod solar;
 
@@ -11,6 +12,7 @@ use crate::cartridge::accelerometer::Accelerometer;
 use crate::cartridge::eeprom::{Eeprom8K, Eeprom512};
 use crate::cartridge::flashrom::{FlashRom64K, FlashRom128K};
 use crate::cartridge::gpio::{GpioPeripherals, GpioPort};
+use crate::cartridge::gyro::Gyroscope;
 use crate::cartridge::rtc::SeikoRealTimeClock;
 use crate::cartridge::solar::SolarSensor;
 use crate::dma::TransferUnit;
@@ -174,23 +176,12 @@ impl RwMemory {
     }
 }
 
-fn pad_if_classic_nes_rom(rom: &mut Vec<u8>) {
-    if rom.len() <= GAME_CODE_ADDRESS {
-        return;
-    }
+fn pad_classic_nes_rom(rom: &mut Vec<u8>) {
+    log::info!("Detected Classic NES Series cartridge; padding to 32 MB to emulate ROM mirroring");
 
-    // Classic NES series games uniquely have a game code of 'F' (uppercase ASCII character)
-    // Most other games have 'A' or 'B', some cartridges with special hardware use other characters
-    if rom[GAME_CODE_ADDRESS] == b'F' {
-        log::info!(
-            "Detected Classic NES Series cartridge; padding to 32 MB to emulate ROM mirroring"
-        );
-
-        // Manually mirror ROM up to 32 MB
-        while rom.len() < MAX_ROM_LEN {
-            for i in 0..rom.len() {
-                rom.push(rom[i]);
-            }
+    while rom.len() < MAX_ROM_LEN {
+        for i in 0..rom.len() {
+            rom.push(rom[i]);
         }
     }
 }
@@ -225,19 +216,37 @@ impl Cartridge {
         // Record ROM length before possibly mirroring; Classic NES Series games depend on this to
         // map EEPROM correctly
         let rom_len = rom.len() as u32;
-        pad_if_classic_nes_rom(&mut rom);
 
         let rw_memory = RwMemory::initial(&rom, initial_save.as_ref(), forced_save_memory_type);
         let min_eeprom_address = rw_memory.min_eeprom_address(rom_len);
 
-        let has_solar_sensor = rom.get(GAME_CODE_ADDRESS).copied() == Some(b'U');
-        if has_solar_sensor {
-            log::info!("Detected solar sensor peripheral; assuming RTC is also present");
+        // https://mgba-emu.github.io/gbatek/#0ach---game-code-uppercase-ascii-4-characters
+        //   A/B = Normal game
+        //   F = Classic NES/Famicom game
+        //   K = Accelerometer cartridge (e.g. Yoshi Topsy-Turvy)
+        //   R = Gyro + rumble cartridge (e.g. WarioWare Twisted)
+        //   U = Solar sensor + RTC cartridge (e.g. Boktai)
+        //   V = Rumble cartridge (e.g. Drill Dozer)
+        // RTC cartridges w/o solar sensor (e.g. Pokemon) are not identified specially in header
+        let game_code = rom.get(GAME_CODE_ADDRESS).copied();
+
+        if game_code == Some(b'F') {
+            pad_classic_nes_rom(&mut rom);
         }
 
-        let has_accelerometer = rom.get(GAME_CODE_ADDRESS).copied() == Some(b'K');
+        let has_accelerometer = game_code == Some(b'K');
         if has_accelerometer {
             log::info!("Detected accelerometer cartridge");
+        }
+
+        let has_gyro = game_code == Some(b'R');
+        if has_gyro {
+            log::info!("Detected gyroscope cartridge");
+        }
+
+        let has_solar_sensor = game_code == Some(b'U');
+        if has_solar_sensor {
+            log::info!("Detected solar sensor peripheral; assuming RTC is also present");
         }
 
         // TODO allow forcing RTC?
@@ -245,6 +254,7 @@ impl Cartridge {
             has_solar_sensor.then(|| initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new));
         let solar = has_solar_sensor.then(SolarSensor::new);
         let accelerometer = has_accelerometer.then(Accelerometer::new);
+        let gyro = has_gyro.then(Gyroscope::new);
 
         Self {
             rom: Rom(rom.into_boxed_slice()),
@@ -255,7 +265,7 @@ impl Cartridge {
             rw_memory_dirty: false,
             min_eeprom_address,
             gpio: GpioPort::new(),
-            gpio_peripherals: GpioPeripherals { rtc, solar },
+            gpio_peripherals: GpioPeripherals { rtc, solar, gyro },
             accelerometer,
             initial_save,
             initial_rtc,
@@ -369,10 +379,11 @@ impl Cartridge {
     }
 
     fn gpio_write(&mut self, address: u32, value: u16) {
-        self.gpio_peripherals.rtc.get_or_insert_with(|| {
+        if self.gpio_peripherals.gyro.is_none() && self.gpio_peripherals.rtc.is_none() {
             log::info!("Auto-detected RTC based on write to ${address:07X}");
-            self.initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new)
-        });
+            self.gpio_peripherals.rtc =
+                Some(self.initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new));
+        }
 
         match address {
             0x080000C4 => self.gpio.write_data(value, &mut self.gpio_peripherals),
@@ -516,8 +527,16 @@ impl Cartridge {
     }
 
     pub fn update_inputs(&mut self, inputs: GbaInputs) {
+        if let Some(solar) = &mut self.gpio_peripherals.solar {
+            solar.set_brightness(inputs.solar.brightness);
+        }
+
         if let Some(accelerometer) = &mut self.accelerometer {
-            accelerometer.set_inputs(inputs);
+            accelerometer.update_accelerometer(inputs.accelerometer);
+        }
+
+        if let Some(gyro) = &mut self.gpio_peripherals.gyro {
+            gyro.update_gyroscope(inputs.gyroscope);
         }
     }
 
@@ -531,14 +550,12 @@ impl Cartridge {
         self.gpio_peripherals.rtc.as_ref()
     }
 
-    pub fn set_solar_brightness(&mut self, brightness: u8) {
-        if let Some(solar) = &mut self.gpio_peripherals.solar {
-            solar.set_brightness(brightness);
-        }
-    }
-
     pub fn has_accelerometer(&self) -> bool {
         self.accelerometer.is_some()
+    }
+
+    pub fn has_gyroscope(&self) -> bool {
+        self.gpio_peripherals.gyro.is_some()
     }
 
     pub fn debug_rom_view(&mut self) -> impl DebugMemoryView {

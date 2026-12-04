@@ -330,6 +330,9 @@ pub trait MappableInputs<Button> {
     fn handle_accelerometer_update(&mut self, acceleration: [f32; 2]) {}
 
     #[allow(unused_variables)]
+    fn handle_gyroscope_update(&mut self, rotation: f32) {}
+
+    #[allow(unused_variables)]
     fn modal_for_input(&self, button: Button, player: Player, pressed: bool) -> Option<Modal> {
         None
     }
@@ -381,6 +384,16 @@ impl SuggestedWindowSize {
             height: (self.height * scale).ceil() as u32,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GamepadFeatures {
+    pub accelerometer: bool,
+    pub gyroscope: bool,
+}
+
+impl GamepadFeatures {
+    pub const NONE: Self = Self { accelerometer: false, gyroscope: false };
 }
 
 pub trait EmulatorConfigTrait: Clone + Send + Sync + 'static {
@@ -453,7 +466,7 @@ pub trait EmulatorTrait: 'static {
     // Suggested window size at 1x scale, based on current frame size and aspect ratio
     fn suggested_window_size(&self) -> SuggestedWindowSize;
 
-    fn needs_accelerometer(&self) -> bool {
-        false
+    fn needed_gamepad_features(&self) -> GamepadFeatures {
+        GamepadFeatures::NONE
     }
 }

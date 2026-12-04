@@ -20,9 +20,9 @@ use arm7tdmi_emu::{Arm7Tdmi, Arm7TdmiResetArgs, CpuMode};
 use bincode::{Decode, Encode};
 use gba_config::{GbaAspectRatio, GbaAudioInterpolation, GbaButton, GbaInputs, GbaSaveMemory};
 use jgenesis_common::frontend::{
-    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, InputPoller,
-    PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize, TickEffect,
-    TickResult,
+    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, GamepadFeatures,
+    InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize,
+    TickEffect, TickResult,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use std::fmt::{Debug, Display};
@@ -126,6 +126,7 @@ pub struct GameBoyAdvanceEmulator {
     last_apu_sync_cycles: u64,
     frame_count: u64,
     stop_state: StoppedState,
+    last_inputs: GbaInputs,
 }
 
 impl GameBoyAdvanceEmulator {
@@ -188,6 +189,7 @@ impl GameBoyAdvanceEmulator {
             last_apu_sync_cycles: 0,
             frame_count: 0,
             stop_state: StoppedState::default(),
+            last_inputs: GbaInputs::default(),
         })
     }
 
@@ -310,9 +312,12 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
             return self.tick_stopped::<_, _, S>(renderer, audio_output);
         }
 
-        self.bus.inputs.update_inputs(inputs, self.bus.state.cycles, &mut self.bus.interrupts);
-        self.bus.cartridge.update_inputs(inputs);
-        self.bus.cartridge.set_solar_brightness(inputs.solar.brightness);
+        if inputs != self.last_inputs {
+            self.bus.inputs.update_inputs(inputs, self.bus.state.cycles, &mut self.bus.interrupts);
+            self.bus.cartridge.update_inputs(inputs);
+
+            self.last_inputs = inputs;
+        }
 
         // TODO halt should let the CPU execute for 1 more cycle before halting
         // This is difficult/impossible to implement without being able to suspend CPU execution
@@ -430,7 +435,10 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
         }
     }
 
-    fn needs_accelerometer(&self) -> bool {
-        self.bus.cartridge.has_accelerometer()
+    fn needed_gamepad_features(&self) -> GamepadFeatures {
+        GamepadFeatures {
+            accelerometer: self.bus.cartridge.has_accelerometer(),
+            gyroscope: self.bus.cartridge.has_gyroscope(),
+        }
     }
 }

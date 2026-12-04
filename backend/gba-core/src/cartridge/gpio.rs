@@ -2,6 +2,7 @@
 //!
 //! Used to communicate with any cartridge peripherals (RTC, solar sensor, gyro sensor, etc.)
 
+use crate::cartridge::gyro::{GyroWrite, Gyroscope};
 use crate::cartridge::rtc::{RtcWrite, SeikoRealTimeClock};
 use crate::cartridge::solar::{SolarSensor, SolarSensorWrite};
 use bincode::{Decode, Encode};
@@ -16,23 +17,29 @@ define_bit_enum!(GpioMode, [WriteOnly, ReadWrite]);
 pub struct GpioPort {
     pin_directions: [GpioPinDirection; 4],
     mode: GpioMode,
+    last_write: u8,
 }
 
 #[derive(Debug, Clone, Encode, Decode)]
 pub struct GpioPeripherals {
     pub rtc: Option<SeikoRealTimeClock>,
     pub solar: Option<SolarSensor>,
+    pub gyro: Option<Gyroscope>,
 }
 
 impl GpioPort {
     pub fn new() -> Self {
-        Self { pin_directions: [GpioPinDirection::default(); 4], mode: GpioMode::default() }
+        Self {
+            pin_directions: [GpioPinDirection::default(); 4],
+            mode: GpioMode::default(),
+            last_write: 0,
+        }
     }
 
     // $080000C4
     pub fn write_data(&mut self, value: u16, peripherals: &mut GpioPeripherals) {
         let pin = |i: u8| match self.pin_directions[i as usize] {
-            GpioPinDirection::Input => true,
+            GpioPinDirection::Input => i != 3, // Pin 3 is pulled low when set to input and peripheral does not respond
             GpioPinDirection::Output => value.bit(i),
         };
 
@@ -45,6 +52,12 @@ impl GpioPort {
         if let Some(solar) = &mut peripherals.solar {
             solar.write(SolarSensorWrite { reset: pin(1), clock: pin(0) });
         }
+
+        if let Some(gyro) = &mut peripherals.gyro {
+            gyro.write(GyroWrite { reset: pin(0), clock: pin(1) });
+        }
+
+        self.last_write = value as u8;
     }
 
     // $080000C4
@@ -53,19 +66,35 @@ impl GpioPort {
             return None;
         }
 
+        let data0 = match self.pin_directions[0] {
+            GpioPinDirection::Input => true,
+            GpioPinDirection::Output => self.last_write.bit(0),
+        };
+
         let data1 = match self.pin_directions[1] {
             GpioPinDirection::Input => {
                 peripherals.rtc.as_ref().is_none_or(SeikoRealTimeClock::read)
             }
-            GpioPinDirection::Output => true,
+            GpioPinDirection::Output => self.last_write.bit(1),
         };
 
+        let data2 = match self.pin_directions[2] {
+            GpioPinDirection::Input => peripherals.gyro.as_ref().is_none_or(Gyroscope::read),
+            GpioPinDirection::Output => self.last_write.bit(2),
+        };
+
+        // Pin 3 is pulled low when set to input and peripheral does not respond
         let data3 = match self.pin_directions[3] {
-            GpioPinDirection::Input => peripherals.solar.as_ref().is_none_or(SolarSensor::read),
-            GpioPinDirection::Output => true,
+            GpioPinDirection::Input => peripherals.solar.as_ref().is_some_and(SolarSensor::read),
+            GpioPinDirection::Output => self.last_write.bit(3),
         };
 
-        Some(0b0101 | (u16::from(data1) << 1) | (u16::from(data3) << 3))
+        Some(
+            u16::from(data0)
+                | (u16::from(data1) << 1)
+                | (u16::from(data2) << 2)
+                | (u16::from(data3) << 3),
+        )
     }
 
     // $080000C6

@@ -98,6 +98,7 @@ pub struct GbaInputs {
     pub joypad: GbaJoypadInputs,
     pub solar: SolarSensorState,
     pub accelerometer: [FiniteF32; 2], // In m/s² units
+    pub gyroscope: FiniteF32,          // In rad/sec units, counterclockwise positive
 }
 
 impl MappableInputs<GbaButton> for GbaInputs {
@@ -116,6 +117,12 @@ impl MappableInputs<GbaButton> for GbaInputs {
             && let Ok(y) = FiniteF32::try_from(y)
         {
             self.accelerometer = [x, y];
+        }
+    }
+
+    fn handle_gyroscope_update(&mut self, rotation: f32) {
+        if let Ok(rotation) = FiniteF32::try_from(rotation) {
+            self.gyroscope = rotation;
         }
     }
 

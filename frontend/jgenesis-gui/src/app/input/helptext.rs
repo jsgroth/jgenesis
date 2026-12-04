@@ -20,8 +20,13 @@ pub const ACCELEROMETER_CONTROL: HelpText = HelpText {
     heading: "Accelerometer Control",
     text: &[
         "How to control emulated accelerometers, used in some GBC and GBA games as tilt sensors.",
-        "Inverting the axes emulates having the accelerometer plugged into a bottom cartridge slot, as with a GBA SP or DS.",
+        "Inverting the axes emulates having the cartridge plugged into a bottom cartridge slot, as with a GBA SP or DS.",
     ],
+};
+
+pub const GYRO_CONTROL: HelpText = HelpText {
+    heading: "Gyroscope Control",
+    text: &["How to control emulated gyroscopes, used in some GBA games as rotation sensors."],
 };
 
 pub const OPPOSING_JOYPAD_DIRECTIONS: HelpText = HelpText {

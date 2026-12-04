@@ -12,12 +12,12 @@ use jgenesis_common::frontend::{ColorCorrection, FiniteF32, WindowSize};
 use jgenesis_native_config::common::{
     ApplyPatches, ConfigSavePath, HideMouseCursor, PauseEmulator, SavePath,
 };
-use jgenesis_native_config::input::AccelerometerControl;
 use jgenesis_native_config::input::mappings::PceInputConfig;
 use jgenesis_native_config::input::mappings::{
     GameBoyInputConfig, GbaInputConfig, GenesisInputConfig, HotkeyConfig, NesInputConfig,
     SmsGgInputConfig, SnesInputConfig,
 };
+use jgenesis_native_config::input::{AccelerometerControl, GyroControl};
 use jgenesis_native_config::{AppConfig, EguiTheme};
 use jgenesis_proc_macros::ConfigDisplay;
 use jgenesis_renderer::config::{PreprocessShader, PrescaleMode, RendererConfig};
@@ -82,6 +82,9 @@ pub struct CommonConfig {
     pub axis_deadzone: i16,
     pub accelerometer_control: AccelerometerControl,
     pub invert_accelerometer_axes: bool,
+    pub gyro_control: GyroControl,
+    pub gyro_sensitivity: f32,
+    pub invert_gyro_joy_axis: bool,
     #[cfg_display(indent_nested)]
     pub hotkey_config: HotkeyConfig,
     pub pause_emulator: PauseEmulator,
@@ -348,6 +351,9 @@ impl AppConfigExt for AppConfig {
             axis_deadzone: self.input.axis_deadzone,
             accelerometer_control: self.input.accelerometer_control(),
             invert_accelerometer_axes: self.input.invert_accelerometer_axes,
+            gyro_control: self.input.gyro_control(),
+            gyro_sensitivity: self.input.gyro_sensitivity,
+            invert_gyro_joy_axis: self.input.invert_gyro_joy_axis,
             hotkey_config: self.input.hotkeys.clone(),
             pause_emulator: self.common.pause_emulator,
             hide_mouse_cursor: self.common.hide_mouse_cursor,

@@ -385,6 +385,28 @@ impl Display for AccelerometerControl {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, EnumDisplay, Serialize, Deserialize)]
+pub enum ConfigGyroControl {
+    #[default]
+    Gyroscope,
+    JoystickAxis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GyroControl {
+    Gyroscope,
+    JoystickAxis(GamepadAxis),
+}
+
+impl Display for GyroControl {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gyroscope => write!(f, "Gyroscope"),
+            Self::JoystickAxis(axis) => write!(f, "{axis}"),
+        }
+    }
+}
+
 #[deserialize_default_on_error]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -402,6 +424,10 @@ pub struct InputAppConfig {
     pub invert_accelerometer_axes: bool,
     pub accelerometer_x_axis: GamepadAxis,
     pub accelerometer_y_axis: GamepadAxis,
+    pub gyro_control: ConfigGyroControl,
+    pub gyro_sensitivity: f32,
+    pub gyro_axis: GamepadAxis,
+    pub invert_gyro_joy_axis: bool,
 }
 
 const DEFAULT_AXIS_DEADZONE: i16 = 8000;
@@ -422,6 +448,10 @@ impl Default for InputAppConfig {
             invert_accelerometer_axes: false,
             accelerometer_x_axis: GamepadAxis { gamepad_idx: 0, axis_idx: 0 },
             accelerometer_y_axis: GamepadAxis { gamepad_idx: 0, axis_idx: 1 },
+            gyro_control: ConfigGyroControl::default(),
+            gyro_sensitivity: 1.0,
+            gyro_axis: GamepadAxis { gamepad_idx: 0, axis_idx: 0 },
+            invert_gyro_joy_axis: false,
         }
     }
 }
@@ -436,6 +466,15 @@ impl InputAppConfig {
                 x: self.accelerometer_x_axis,
                 y: self.accelerometer_y_axis,
             },
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn gyro_control(&self) -> GyroControl {
+        match self.gyro_control {
+            ConfigGyroControl::Gyroscope => GyroControl::Gyroscope,
+            ConfigGyroControl::JoystickAxis => GyroControl::JoystickAxis(self.gyro_axis),
         }
     }
 }

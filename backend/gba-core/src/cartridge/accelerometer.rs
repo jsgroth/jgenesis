@@ -9,7 +9,7 @@ const GRAVITY_ACCELERATION_SI: f32 = 9.80665;
 const ACCELERATION_SCALE_FACTOR: f32 = (GRAVITY_ACCELERATION_GBA as f32) / GRAVITY_ACCELERATION_SI;
 
 use bincode::{Decode, Encode};
-use gba_config::GbaInputs;
+use jgenesis_common::frontend::FiniteF32;
 use jgenesis_common::num::U16Ext;
 use std::iter;
 
@@ -17,34 +17,23 @@ use std::iter;
 pub struct Accelerometer {
     accelerometer: [u16; 2],
     latched_accelerometer: Option<[u16; 2]>,
-    last_inputs: GbaInputs,
 }
 
 impl Accelerometer {
     pub fn new() -> Self {
-        Self {
-            accelerometer: ACCELERATION_CENTER,
-            latched_accelerometer: None,
-            last_inputs: GbaInputs::default(),
-        }
+        Self { accelerometer: ACCELERATION_CENTER, latched_accelerometer: None }
     }
 
-    pub fn set_inputs(&mut self, inputs: GbaInputs) {
+    pub fn update_accelerometer(&mut self, accelerometer: [FiniteF32; 2]) {
         const U12_MAX: f32 = ((1 << 12) - 1) as f32;
 
-        if inputs == self.last_inputs {
-            return;
-        }
-
         for (accelerometer, (acceleration, center)) in
-            iter::zip(&mut self.accelerometer, iter::zip(inputs.accelerometer, ACCELERATION_CENTER))
+            iter::zip(&mut self.accelerometer, iter::zip(accelerometer, ACCELERATION_CENTER))
         {
             let gba_acceleration =
                 acceleration.get() * ACCELERATION_SCALE_FACTOR + f32::from(center);
             *accelerometer = gba_acceleration.round().clamp(0.0, U12_MAX) as u16;
         }
-
-        self.last_inputs = inputs;
     }
 
     pub fn read(&self, address: u32) -> Option<u8> {
