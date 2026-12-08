@@ -14,8 +14,9 @@ use cdrom::CdRomError;
 use cdrom::reader::CdRom;
 use huc6280_emu::Huc6280;
 use jgenesis_common::frontend::{
-    AudioOutput, Color, EmulatorConfigTrait, EmulatorTrait, FiniteF64, InputPoller, PartialClone,
-    RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize, TickEffect, TickResult,
+    AudioOutput, Color, EmulatorConfigTrait, EmulatorTrait, FiniteF64, FrameTiming, InputPoller,
+    PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize, TickEffect,
+    TickResult,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use pce_config::{
@@ -185,7 +186,7 @@ impl PcEngineEmulator {
         renderer.render_frame(
             self.video.frame_buffer(),
             self.video.frame_size(),
-            self.video.target_fps(),
+            FrameTiming::from_average_fps(self.video.target_fps()),
             RenderFrameOptions {
                 pixel_aspect_ratio: aspect_ratio,
                 composite_params: Some(self.video.composite_params()),
@@ -344,10 +345,6 @@ impl EmulatorTrait for PcEngineEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        self.video.target_fps()
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {

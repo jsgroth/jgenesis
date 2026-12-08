@@ -15,7 +15,7 @@ use genesis_config::{
 };
 use jgenesis_common::boxedarray::{Boxed2DWordArray, BoxedColorArray, BoxedWordArray};
 use jgenesis_common::frontend::{
-    Color, CompositeParams, FiniteF64, FrameSize, RenderFrameOptions, Renderer,
+    Color, CompositeParams, FiniteF64, FrameSize, FrameTiming, RenderFrameOptions, Renderer,
     SamplesPerColorCycle, TimingMode,
 };
 use jgenesis_common::num::{GetBit, U16Ext};
@@ -944,7 +944,7 @@ impl Vdp {
             return renderer.render_frame(
                 genesis_vdp.frame_buffer(),
                 genesis_vdp.frame_size(),
-                target_fps,
+                FrameTiming::from_average_fps(target_fps),
                 RenderFrameOptions {
                     pixel_aspect_ratio: aspect_ratio,
                     composite_params: Some(genesis_vdp.composite_params()),
@@ -975,7 +975,7 @@ impl Vdp {
         renderer.render_frame(
             self.expanded_frame_buffer.as_ref(),
             frame_size,
-            target_fps,
+            FrameTiming::from_average_fps(target_fps),
             RenderFrameOptions {
                 pixel_aspect_ratio: aspect_ratio,
                 composite_params: Some(CompositeParams {

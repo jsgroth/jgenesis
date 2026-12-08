@@ -15,8 +15,8 @@ use genesis_core::api::GenesisHardware;
 use genesis_core::{GenesisEmulator, GenesisInputs};
 use jgenesis_common::audio::DynamicResamplingRate;
 use jgenesis_common::frontend::{
-    AudioOutput, Color, ConstantInputPoller, EmulatorTrait, FrameSize, RenderFrameOptions,
-    Renderer, SaveWriter, TickEffect,
+    AudioOutput, Color, ConstantInputPoller, EmulatorTrait, FrameSize, FrameTiming,
+    RenderFrameOptions, Renderer, SaveWriter, TickEffect,
 };
 use jgenesis_renderer::renderer::{WgpuRenderer, WindowSize};
 use js_sys::Uint8Array;
@@ -197,14 +197,19 @@ impl RandomNoiseGenerator {
     }
 
     fn render<R: Renderer>(&self, renderer: &mut R) -> Result<(), R::Err> {
-        renderer.render_frame(&self.buffer, STATIC_FRAME_SIZE, 60.0, RenderFrameOptions::default())
+        renderer.render_frame(
+            &self.buffer,
+            STATIC_FRAME_SIZE,
+            FrameTiming::from_average_fps(60.0),
+            RenderFrameOptions::default(),
+        )
     }
 }
 
 struct QueuedFrame {
     buffer: Vec<Color>,
     size: FrameSize,
-    target_fps: f64,
+    frame_timing: FrameTiming,
     options: RenderFrameOptions,
     queued: bool,
 }
@@ -214,7 +219,7 @@ impl QueuedFrame {
         Self {
             buffer: Vec::with_capacity(320 * 224),
             size: FrameSize { width: 320, height: 224 },
-            target_fps: 60.0,
+            frame_timing: FrameTiming::from_average_fps(60.0),
             options: RenderFrameOptions::default(),
             queued: false,
         }
@@ -228,14 +233,14 @@ impl Renderer for QueuedFrame {
         &mut self,
         frame_buffer: &[Color],
         frame_size: FrameSize,
-        target_fps: f64,
+        frame_timing: FrameTiming,
         options: RenderFrameOptions,
     ) -> Result<(), Self::Err> {
         self.buffer.clear();
         self.buffer.extend(&frame_buffer[..(frame_size.width * frame_size.height) as usize]);
 
         self.size = frame_size;
-        self.target_fps = target_fps;
+        self.frame_timing = frame_timing;
         self.options = options;
         self.queued = true;
 
@@ -296,16 +301,6 @@ impl Emulator {
             Self::Gba(emulator, ..) => {
                 emulator.hard_reset(save_writer);
             }
-        }
-    }
-
-    fn target_fps(&self) -> f64 {
-        match self {
-            Self::None(..) => 30.0,
-            Self::SmsGg(emulator, ..) => emulator.target_fps(),
-            Self::Genesis(emulator, ..) => emulator.target_fps(),
-            Self::Snes(emulator, ..) => emulator.target_fps(),
-            Self::Gba(emulator, ..) => emulator.target_fps(),
         }
     }
 
@@ -438,7 +433,7 @@ pub async fn run_emulator(config_ref: WebConfigRef, emulator_channel: EmulatorCh
         .render_frame(
             &[Color::rgb(128, 128, 128)],
             FrameSize { width: 1, height: 1 },
-            60.0,
+            FrameTiming::from_average_fps(60.0),
             RenderFrameOptions::default(),
         )
         .expect("Unable to render blank frame");
@@ -475,7 +470,7 @@ struct AppState {
     dynamic_resampling_rate: DynamicResamplingRate,
     queued_frame: QueuedFrame,
     performance: Performance,
-    next_frame_time_ms: f64,
+    frame_time_ms: f64,
     waiting_for_input: Option<String>,
 }
 
@@ -495,7 +490,7 @@ impl AppState {
         let performance = web_sys::window()
             .and_then(|window| window.performance())
             .expect("Unable to get window.performance");
-        let next_frame_time_ms = performance.now();
+        let frame_time_ms = performance.now();
 
         Self {
             renderer,
@@ -508,7 +503,7 @@ impl AppState {
             dynamic_resampling_rate,
             queued_frame,
             performance,
-            next_frame_time_ms,
+            frame_time_ms,
             waiting_for_input: None,
         }
     }
@@ -593,30 +588,31 @@ impl AppState {
                 &mut self.audio_output,
                 &mut self.save_writer,
             );
+
+            let frame_duration = self.queued_frame.frame_timing.duration();
+            self.frame_time_ms += 1000.0 * frame_duration.as_secs_f64();
         }
 
         let now = self.performance.now();
-        if now < self.next_frame_time_ms {
+        if now < self.frame_time_ms {
             let wait_until_duration =
-                Duration::from_micros((1000.0 * (self.next_frame_time_ms - now)).ceil() as u64);
+                Duration::from_micros((1000.0 * (self.frame_time_ms - now)).ceil() as u64);
             elwt.set_control_flow(ControlFlow::WaitUntil(Instant::now() + wait_until_duration));
             return;
         }
 
-        let fps = self.emulator.target_fps();
-        let frame_interval_ms = 1000.0 / fps;
-        if self.next_frame_time_ms < now - 5.0 * frame_interval_ms {
+        let fps = self.queued_frame.frame_timing.average_fps;
+        let avg_frame_interval_ms = 1000.0 / fps;
+        if self.frame_time_ms < now - 5.0 * avg_frame_interval_ms {
             // Too far behind; catch up
-            self.next_frame_time_ms = now + frame_interval_ms;
-        } else {
-            self.next_frame_time_ms += frame_interval_ms;
+            self.frame_time_ms = now + avg_frame_interval_ms;
         }
 
         self.renderer
             .render_frame(
                 &self.queued_frame.buffer,
                 self.queued_frame.size,
-                self.queued_frame.target_fps,
+                self.queued_frame.frame_timing,
                 self.queued_frame.options,
             )
             .expect("Frame render error");

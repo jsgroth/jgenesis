@@ -11,8 +11,8 @@ use jgenesis_common::boxedarray::BoxedColorArray;
 use jgenesis_common::cheats::ByteCheatCodeU16Address;
 use jgenesis_common::frontend::{
     AudioOutput, Color, CompositeParams, EmulatorConfigTrait, EmulatorTrait, FrameSize,
-    InputPoller, PartialClone, RenderFrameOptions, Renderer, SamplesPerColorCycle, SaveWriter,
-    SuggestedWindowSize, TickEffect, TimingMode,
+    FrameTiming, InputPoller, PartialClone, RenderFrameOptions, Renderer, SamplesPerColorCycle,
+    SaveWriter, SuggestedWindowSize, TickEffect, TimingMode,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use smsgg_config::{
@@ -208,7 +208,7 @@ impl SmsGgEmulator {
         renderer.render_frame(
             self.frame_buffer.as_slice(),
             self.frame_size(),
-            self.target_fps(),
+            FrameTiming::from_average_fps(self.target_fps()),
             self.config.render_options(self.vdp_version.hardware()),
         )
     }
@@ -229,6 +229,17 @@ impl SmsGgEmulator {
         };
 
         FrameSize { width, height }
+    }
+
+    fn target_fps(&self) -> f64 {
+        let timing_mode = self.vdp.timing_mode();
+        let mclk_frequency = timing_mode.mclk_frequency();
+        let scanlines_per_frame = match timing_mode {
+            TimingMode::Ntsc => vdp::NTSC_SCANLINES_PER_FRAME,
+            TimingMode::Pal => vdp::PAL_SCANLINES_PER_FRAME,
+        };
+
+        mclk_frequency / f64::from(vdp::MCLK_CYCLES_PER_SCANLINE) / f64::from(scanlines_per_frame)
     }
 
     pub fn copy_cram(&self, out: &mut [Color]) {
@@ -432,17 +443,6 @@ impl EmulatorTrait for SmsGgEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        let timing_mode = self.vdp.timing_mode();
-        let mclk_frequency = timing_mode.mclk_frequency();
-        let scanlines_per_frame = match timing_mode {
-            TimingMode::Ntsc => vdp::NTSC_SCANLINES_PER_FRAME,
-            TimingMode::Pal => vdp::PAL_SCANLINES_PER_FRAME,
-        };
-
-        mclk_frequency / f64::from(vdp::MCLK_CYCLES_PER_SCANLINE) / f64::from(scanlines_per_frame)
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {

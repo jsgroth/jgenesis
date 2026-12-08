@@ -32,13 +32,6 @@ pub const BOOT_ROM: HelpText = HelpText {
     ],
 };
 
-pub const AUDIO_TIMING_HACK: HelpText = HelpText {
-    heading: "Audio Timing Hack",
-    text: &[
-        "If enabled, adjust audio timing so that audio sync targets exactly 60 fps instead of the native refresh rate of approximately 59.73 fps.",
-    ],
-};
-
 pub const ASPECT_RATIO: HelpText = HelpText {
     heading: "Aspect Ratio",
     text: &[

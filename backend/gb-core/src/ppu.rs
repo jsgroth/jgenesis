@@ -4,18 +4,20 @@ mod debug;
 mod fifo;
 mod registers;
 
-use crate::HardwareMode;
 use crate::cgb::{CgbRegisters, CpuSpeed};
 use crate::dma::DmaUnit;
 use crate::interrupts::InterruptRegisters;
 use crate::ppu::fifo::PixelFifo;
 use crate::ppu::registers::{CgbPaletteRam, Registers};
 use crate::sm83::InterruptType;
+use crate::{HardwareMode, audio};
 use bincode::{Decode, Encode};
 use jgenesis_common::boxedarray::BoxedWordArray;
 use jgenesis_common::frontend::FrameSize;
 use jgenesis_common::num::GetBit;
+use std::mem;
 use std::ops::Range;
+use std::time::Duration;
 
 pub const SCREEN_WIDTH: usize = 160;
 pub const SCREEN_HEIGHT: usize = 144;
@@ -85,6 +87,7 @@ struct State {
     frame_complete: bool,
     powered_off_dots: u32,
     dots_since_last_frame: u32,
+    last_frame_duration_dots: u32,
 }
 
 impl State {
@@ -101,6 +104,7 @@ impl State {
             frame_complete: false,
             powered_off_dots: 0,
             dots_since_last_frame: 0,
+            last_frame_duration_dots: 0,
         }
     }
 
@@ -229,8 +233,7 @@ impl Ppu {
 
             self.state.dots_since_last_frame += 1;
             if self.state.dots_since_last_frame == DOTS_PER_FRAME {
-                self.state.frame_complete = true;
-                self.state.dots_since_last_frame = 0;
+                self.mark_frame_complete();
             }
 
             // Unlike TV-based systems, the PPU does not process at all when display is disabled
@@ -321,8 +324,7 @@ impl Ppu {
         // TODO timing
         self.state.dots_since_last_frame += 1;
         if self.state.scanline == SCREEN_HEIGHT as u8 && self.state.dot == 1 {
-            self.state.frame_complete = true;
-            self.state.dots_since_last_frame = 0;
+            self.mark_frame_complete();
 
             interrupt_registers.set_flag(InterruptType::VBlank);
             self.state.skip_next_frame = false;
@@ -335,12 +337,6 @@ impl Ppu {
             if !self.state.prev_stat_interrupt_line && self.registers.mode_2_interrupt_enabled {
                 interrupt_registers.set_flag(InterruptType::LcdStatus);
             }
-        } else if self.state.dots_since_last_frame == DOTS_PER_FRAME {
-            // Can happen when the PPU is re-enabled
-            // Fine to render a partial frame since rendering to frame buffer is skipped for first
-            // frame after re-enable
-            self.state.frame_complete = true;
-            self.state.dots_since_last_frame = 0;
         }
 
         let stat_interrupt_line = self.stat_interrupt_line(cgb_registers.speed);
@@ -390,6 +386,18 @@ impl Ppu {
 
     pub fn clear_frame_complete(&mut self) {
         self.state.frame_complete = false;
+    }
+
+    fn mark_frame_complete(&mut self) {
+        self.state.frame_complete = true;
+        self.state.last_frame_duration_dots = mem::take(&mut self.state.dots_since_last_frame);
+    }
+
+    pub fn last_frame_duration(&self) -> Duration {
+        // 4.194304 MHz
+        const DOT_RATE: f64 = 2.0 * audio::GB_APU_FREQUENCY;
+
+        Duration::from_secs_f64(f64::from(self.state.last_frame_duration_dots) / DOT_RATE)
     }
 
     pub fn read_vram(&self, address: u16) -> u8 {

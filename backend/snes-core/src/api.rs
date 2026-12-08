@@ -12,9 +12,9 @@ use bincode::error::EncodeError;
 use bincode::{Decode, Encode};
 use crc::Crc;
 use jgenesis_common::frontend::{
-    AudioOutput, Color, EmulatorConfigTrait, EmulatorTrait, InputPoller, NtscPerFrameParams,
-    PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize, TickEffect,
-    TimingMode,
+    AudioOutput, Color, EmulatorConfigTrait, EmulatorTrait, FrameTiming, InputPoller,
+    NtscPerFrameParams, PartialClone, RenderFrameOptions, Renderer, SaveWriter,
+    SuggestedWindowSize, TickEffect, TimingMode,
 };
 use jgenesis_proc_macros::{ConfigDisplay, FakeDecode, FakeEncode};
 use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesButton};
@@ -258,6 +258,15 @@ impl SnesEmulator {
         self.ppu.copy_vram_mode7(out, row_len);
     }
 
+    fn target_fps(&self) -> f64 {
+        match (self.timing_mode, self.emulator_config.audio_60hz_hack) {
+            (TimingMode::Ntsc, true) => 60.0,
+            (TimingMode::Ntsc, false) => 60.0988,
+            (TimingMode::Pal, true) => 50.0,
+            (TimingMode::Pal, false) => 50.007,
+        }
+    }
+
     fn render_options(&self) -> RenderFrameOptions {
         let frame_size = self.ppu.frame_size();
         let aspect_ratio = self.aspect_ratio.to_pixel_aspect_ratio(frame_size);
@@ -361,7 +370,7 @@ impl EmulatorTrait for SnesEmulator {
                 .render_frame(
                     self.ppu.frame_buffer(),
                     self.ppu.frame_size(),
-                    self.target_fps(),
+                    FrameTiming::from_average_fps(self.target_fps()),
                     self.render_options(),
                 )
                 .map_err(SnesError::Render)?;
@@ -413,7 +422,7 @@ impl EmulatorTrait for SnesEmulator {
         renderer.render_frame(
             self.ppu.frame_buffer(),
             frame_size,
-            self.target_fps(),
+            FrameTiming::from_average_fps(self.target_fps()),
             self.render_options(),
         )
     }
@@ -459,15 +468,6 @@ impl EmulatorTrait for SnesEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        match (self.timing_mode, self.emulator_config.audio_60hz_hack) {
-            (TimingMode::Ntsc, true) => 60.0,
-            (TimingMode::Ntsc, false) => 60.0988,
-            (TimingMode::Pal, true) => 50.0,
-            (TimingMode::Pal, false) => 50.007,
-        }
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {

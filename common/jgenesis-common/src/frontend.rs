@@ -10,6 +10,7 @@ use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 use std::hash::Hash;
 use std::num::NonZeroU8;
+use std::time::Duration;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable, Encode, Decode)]
@@ -81,8 +82,32 @@ pub struct DisplayInfo {
     pub frame_size: FrameSize,
     pub display_area: DisplayArea,
     pub pixel_aspect_ratio: Option<FiniteF64>,
-    pub target_fps: f64,
+    pub frame_timing: FrameTiming,
     pub rotation: Rotation,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FrameTiming {
+    /// Target frames per second when running normally; used for frame time sync and video capture metadata
+    /// Must be a finite positive number
+    pub average_fps: f64,
+    /// If Some, frame time sync will use this instead of `average_fps` for this frame
+    /// If None, renderer will assume frame time is 1/fps
+    pub duration: Option<Duration>,
+}
+
+impl FrameTiming {
+    #[inline]
+    #[must_use]
+    pub fn from_average_fps(average_fps: f64) -> Self {
+        Self { average_fps, duration: None }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn duration(self) -> Duration {
+        self.duration.unwrap_or(Duration::from_secs_f64(1.0 / self.average_fps))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Encode, Decode)]
@@ -148,11 +173,21 @@ pub struct NtscPerFrameParams {
 /// Rendering options that are not required to be explicitly specified, unlike frame size
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RenderFrameOptions {
+    /// Pixel aspect ratio, width/height
+    /// If Some, the renderer will display and center the frame in the largest possible area that
+    /// maintains the specified aspect ratio
+    /// If None, the renderer will stretch the frame to fill the entire display area
     pub pixel_aspect_ratio: Option<FiniteF64>,
+    /// What color correction to apply to individual pixels, if any
     pub color_correction: ColorCorrection,
+    /// Whether to blend each frame with the previous, to simulate LCD ghosting
     pub frame_blending: bool,
+    /// Parameters required by the NTSC composite shader for console timing information
     pub composite_params: Option<CompositeParams>,
+    /// If true, the NTSC shader will assume that the frame buffer contains 9-bit NES NTSC pixels
+    /// (6-bit color in R, 3-bit emphasis in G) rather than RGB888 colors
     pub emulate_nes_ntsc_output: bool,
+    /// How the NTSC shader should shift color carrier phase per frame and per line, if desired
     pub ntsc_per_frame_params: Option<NtscPerFrameParams>,
 }
 
@@ -206,7 +241,7 @@ pub trait Renderer {
         &mut self,
         frame_buffer: &[Color],
         frame_size: FrameSize,
-        target_fps: f64,
+        frame_timing: FrameTiming,
         options: RenderFrameOptions,
     ) -> Result<(), Self::Err>;
 }
@@ -465,8 +500,6 @@ pub trait EmulatorTrait: 'static {
     fn save_state_version() -> &'static str {
         "0.15.0-0"
     }
-
-    fn target_fps(&self) -> f64;
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64);
 

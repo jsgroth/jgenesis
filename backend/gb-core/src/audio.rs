@@ -43,10 +43,6 @@ impl ResamplerImpl {
         match_each_variant!(self, resampler => resampler.output_buffer_pop_front())
     }
 
-    fn update_source_frequency(&mut self, source_frequency: f64) {
-        match_each_variant!(self, resampler => resampler.update_source_frequency(source_frequency));
-    }
-
     fn update_output_frequency(&mut self, output_frequency: u64) {
         match_each_variant!(self, resampler => resampler.update_output_frequency(output_frequency as f64));
     }
@@ -95,8 +91,6 @@ impl GameBoyResampler {
         if config.audio_resampler != self.resampler.resampler_type() {
             log::info!("Changing resampler type to {:?}", config.audio_resampler);
             self.resampler = create_resampler(config, self.output_frequency);
-        } else {
-            self.resampler.update_source_frequency(gb_source_frequency(config.audio_60hz_hack));
         }
     }
 
@@ -106,26 +100,13 @@ impl GameBoyResampler {
     }
 }
 
-fn gb_source_frequency(audio_60hz_hack: bool) -> f64 {
-    if audio_60hz_hack {
-        // The Game Boy's precise refresh rate is 4.194304 MHz / (154 lines * 456 cycles/line)
-        // which is approximately 59.73 Hz.
-        // To target 60 FPS, pretend the APU is (60 / ~59.73) faster
-        GB_APU_FREQUENCY * 60.0 / (4_194_304.0 / (154.0 * 456.0))
-    } else {
-        GB_APU_FREQUENCY
-    }
-}
-
 fn create_resampler(config: &GameBoyEmulatorConfig, output_frequency: u64) -> ResamplerImpl {
-    let source_frequency = gb_source_frequency(config.audio_60hz_hack);
-
     match config.audio_resampler {
         GbAudioResampler::LowPassNearestNeighbor => ResamplerImpl::LowPassNearestNeighbor(
-            GbFirResampler::new(source_frequency, output_frequency),
+            GbFirResampler::new(GB_APU_FREQUENCY, output_frequency),
         ),
         GbAudioResampler::WindowedSinc => ResamplerImpl::WindowedSinc(
-            PerformanceSincResampler::new(source_frequency, output_frequency as f64),
+            PerformanceSincResampler::new(GB_APU_FREQUENCY, output_frequency as f64),
         ),
     }
 }

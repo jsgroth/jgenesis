@@ -32,7 +32,6 @@ pub struct GameBoyAppConfig {
     pub gba_correction_gamma: f64,
     pub frame_blending: bool,
     pub audio_resampler: GbAudioResampler,
-    pub audio_60hz_hack: bool,
     pub allow_opposing_joypad_directions: bool,
 }
 
@@ -60,7 +59,6 @@ impl Default for GameBoyAppConfig {
             gba_correction_gamma: DEFAULT_GBA_GAMMA,
             frame_blending: true,
             audio_resampler: GbAudioResampler::default(),
-            audio_60hz_hack: false,
             allow_opposing_joypad_directions: false,
         }
     }

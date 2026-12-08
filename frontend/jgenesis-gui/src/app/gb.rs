@@ -278,17 +278,6 @@ impl App {
                 self.state.help_text.insert(WINDOW, helptext::AUDIO_RESAMPLING);
             }
 
-            ui.add_space(5.0);
-            let rect = ui
-                .checkbox(
-                    &mut self.config.game_boy.audio_60hz_hack,
-                    "Enable audio sync timing hack",
-                )
-                .interact_rect;
-            if ui.rect_contains_pointer(rect) {
-                self.state.help_text.insert(WINDOW, helptext::AUDIO_TIMING_HACK);
-            }
-
             self.render_help_text(ui, WINDOW);
         });
         if !open {

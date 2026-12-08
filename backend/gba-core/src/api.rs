@@ -20,9 +20,9 @@ use arm7tdmi_emu::{Arm7Tdmi, Arm7TdmiResetArgs, CpuMode};
 use bincode::{Decode, Encode};
 use gba_config::{GbaAspectRatio, GbaAudioInterpolation, GbaButton, GbaInputs, GbaSaveMemory};
 use jgenesis_common::frontend::{
-    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, GamepadFeatures,
-    InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize,
-    TickEffect, TickResult,
+    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, FrameTiming,
+    GamepadFeatures, InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter,
+    SuggestedWindowSize, TickEffect, TickResult,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use std::fmt::{Debug, Display};
@@ -244,7 +244,7 @@ impl GameBoyAdvanceEmulator {
                 .render_frame(
                     BLANK_FRAME,
                     ppu::FRAME_SIZE,
-                    TARGET_FPS,
+                    FrameTiming::from_average_fps(TARGET_FPS),
                     self.config.render_options(),
                 )
                 .map_err(GbaError::Render)?;
@@ -354,7 +354,7 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
                 .render_frame(
                     self.bus.ppu.frame_buffer(),
                     ppu::FRAME_SIZE,
-                    TARGET_FPS,
+                    FrameTiming::from_average_fps(TARGET_FPS),
                     self.config.render_options(),
                 )
                 .map_err(GbaError::Render)?;
@@ -389,7 +389,7 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
         renderer.render_frame(
             self.bus.ppu.frame_buffer(),
             ppu::FRAME_SIZE,
-            TARGET_FPS,
+            FrameTiming::from_average_fps(TARGET_FPS),
             self.config.render_options(),
         )
     }
@@ -419,11 +419,6 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    #[inline]
-    fn target_fps(&self) -> f64 {
-        TARGET_FPS
     }
 
     #[inline]

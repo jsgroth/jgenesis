@@ -3,7 +3,7 @@
 //! When [`ThreadedRenderer::render_frame`] is called, blocks until the other thread acknowledges
 //! that it has completed rendering
 
-use jgenesis_common::frontend::{Color, FrameSize, RenderFrameOptions, Renderer};
+use jgenesis_common::frontend::{Color, FrameSize, FrameTiming, RenderFrameOptions, Renderer};
 use std::slice;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
@@ -14,7 +14,7 @@ struct FrameMessage {
     frame_buffer: *const Color,
     frame_buffer_len: usize,
     frame_size: FrameSize,
-    target_fps: f64,
+    frame_timing: FrameTiming,
     options: RenderFrameOptions,
 }
 
@@ -64,7 +64,7 @@ impl Renderer for ThreadedRenderer {
         &mut self,
         frame_buffer: &[Color],
         frame_size: FrameSize,
-        target_fps: f64,
+        frame_timing: FrameTiming,
         options: RenderFrameOptions,
     ) -> Result<(), Self::Err> {
         let frame_len = frame_size.len() as usize;
@@ -82,7 +82,7 @@ impl Renderer for ThreadedRenderer {
             frame_buffer: frame_buffer.as_ptr(),
             frame_buffer_len: frame_buffer.len(),
             frame_size,
-            target_fps,
+            frame_timing,
             options,
         };
         if self.frame_sender.send(frame_message).is_err() {
@@ -126,7 +126,7 @@ impl ThreadedRendererHandle {
             match renderer.render_frame(
                 frame_buffer,
                 frame_message.frame_size,
-                frame_message.target_fps,
+                frame_message.frame_timing,
                 frame_message.options,
             ) {
                 Ok(()) => {

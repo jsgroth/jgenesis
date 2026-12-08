@@ -14,8 +14,8 @@ use genesis_config::{
     GenesisAspectRatio, GenesisButton, GenesisEmulatorConfig, GenesisInputs, GenesisRegion,
 };
 use jgenesis_common::frontend::{
-    AudioOutput, EmulatorTrait, InputPoller, Modal, PartialClone, RenderFrameOptions, Renderer,
-    SaveWriter, SuggestedWindowSize, TickEffect, TickResult, TimingMode,
+    AudioOutput, EmulatorTrait, FrameTiming, InputPoller, Modal, PartialClone, RenderFrameOptions,
+    Renderer, SaveWriter, SuggestedWindowSize, TickEffect, TickResult, TimingMode,
 };
 use m68000_emu::M68000;
 use s32x_core::api::Sega32X;
@@ -375,7 +375,7 @@ fn render_frame<R: Renderer>(
     renderer.render_frame(
         vdp.frame_buffer(),
         frame_size,
-        target_fps,
+        FrameTiming::from_average_fps(target_fps),
         RenderFrameOptions {
             pixel_aspect_ratio,
             composite_params: Some(vdp.composite_params()),
@@ -492,10 +492,6 @@ impl EmulatorTrait for GenesisEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        genesis_components::target_framerate(&self.bus.vdp, self.timing_mode)
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {

@@ -561,7 +561,6 @@ impl AppConfigExt for AppConfig {
                 gbc_color_correction: color_correction,
                 frame_blending: self.game_boy.frame_blending,
                 audio_resampler: self.game_boy.audio_resampler,
-                audio_60hz_hack: self.game_boy.audio_60hz_hack,
                 allow_opposing_joypad_directions: self.game_boy.allow_opposing_joypad_directions,
             },
             dmg_boot_rom: self.game_boy.dmg_boot_rom,

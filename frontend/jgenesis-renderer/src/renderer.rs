@@ -16,7 +16,7 @@ use crate::ttf;
 pub use capture::{CaptureAbortReason, ReadCapturedFrameCallback, ReadCapturedFrameError};
 pub use capture::{CaptureFrameInfo, RendererCaptureOutput};
 use jgenesis_common::frontend::{
-    Color, DisplayArea, DisplayInfo, FiniteF64, FrameSize, RenderFrameOptions,
+    Color, DisplayArea, DisplayInfo, FiniteF64, FrameSize, FrameTiming, RenderFrameOptions,
     RenderFrameOptionsHashable, Renderer,
 };
 use jgenesis_common::timeutils;
@@ -25,6 +25,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 use std::{cmp, iter};
 use thiserror::Error;
 use wgpu::util::DeviceExt;
@@ -889,7 +890,7 @@ impl RenderingPipelines {
     fn get_or_insert(
         &mut self,
         frame_size: FrameSize,
-        target_fps: f64,
+        frame_timing: FrameTiming,
         options: RenderFrameOptions,
         create_fn: impl FnOnce() -> RenderingPipeline,
     ) -> &mut RenderingPipeline {
@@ -900,7 +901,7 @@ impl RenderingPipelines {
             frame_size,
             display_area: pipeline.display_area,
             pixel_aspect_ratio: options.pixel_aspect_ratio,
-            target_fps,
+            frame_timing,
             rotation: pipeline.rotation.into(),
         });
 
@@ -911,21 +912,20 @@ impl RenderingPipelines {
 #[derive(Debug, Clone)]
 struct FrameTimeTracker {
     sync_enabled: bool,
-    last_frame_time_nanos: u128,
-    frame_interval_nanos: u128,
+    frame_time_nanos: u128,
 }
 
 impl FrameTimeTracker {
     fn new(sync_enabled: bool) -> Self {
-        Self {
-            sync_enabled,
-            last_frame_time_nanos: timeutils::current_time_nanos(),
-            frame_interval_nanos: (1_000_000_000.0_f64 / 60.0).round() as u128,
-        }
+        Self { sync_enabled, frame_time_nanos: timeutils::current_time_nanos() }
     }
 
-    fn set_target_fps(&mut self, fps: f64) {
-        self.frame_interval_nanos = (1_000_000_000.0_f64 / fps).round() as u128;
+    fn reset(&mut self) {
+        self.frame_time_nanos = timeutils::current_time_nanos();
+    }
+
+    fn increment_frame_time(&mut self, duration: Duration) {
+        self.frame_time_nanos += duration.as_nanos();
     }
 
     fn sync(&mut self) {
@@ -933,15 +933,12 @@ impl FrameTimeTracker {
             return;
         }
 
-        let next_frame_time = self.last_frame_time_nanos + self.frame_interval_nanos;
-        let now = timeutils::sleep_until(next_frame_time);
-        self.last_frame_time_nanos += self.frame_interval_nanos;
+        let now = timeutils::sleep_until(self.frame_time_nanos);
 
-        if now > self.last_frame_time_nanos
-            && (now - self.last_frame_time_nanos) > 5 * self.frame_interval_nanos
-        {
-            log::warn!("Frame time sync is more than 5 frames behind; catching up frame time");
-            self.last_frame_time_nanos = now;
+        if now > self.frame_time_nanos && (now - self.frame_time_nanos) > (5 * 1_000_000_000 / 60) {
+            // More than 5 frames behind at 60 FPS
+            log::warn!("Frame time sync is too far behind; catching up frame time");
+            self.frame_time_nanos = now;
         }
     }
 }
@@ -1158,7 +1155,7 @@ impl<Window> WgpuRenderer<Window> {
 
         if !self.frame_time_tracker.sync_enabled && config.frame_time_sync {
             // Reset last frame time if frame time sync was just enabled
-            self.frame_time_tracker.last_frame_time_nanos = timeutils::current_time_nanos();
+            self.frame_time_tracker.reset();
         }
         self.frame_time_tracker.sync_enabled = config.frame_time_sync && !self.force_sync_off;
 
@@ -1293,12 +1290,12 @@ impl<Window> WgpuRenderer<Window> {
             RendererCaptureOutput::ConsoleNative => CaptureFrameInfo {
                 size: (display_info.frame_size.width, display_info.frame_size.height),
                 pixel_aspect_ratio: display_info.pixel_aspect_ratio,
-                fps: display_info.target_fps,
+                fps: display_info.frame_timing.average_fps,
             },
             RendererCaptureOutput::Emulator => CaptureFrameInfo {
                 size: (self.window_size.width, self.window_size.height),
                 pixel_aspect_ratio: None,
-                fps: display_info.target_fps,
+                fps: display_info.frame_timing.average_fps,
             },
         })
     }
@@ -1390,7 +1387,7 @@ impl<Window> Renderer for WgpuRenderer<Window> {
         &mut self,
         frame_buffer: &[Color],
         frame_size: FrameSize,
-        target_fps: f64,
+        frame_timing: FrameTiming,
         options: RenderFrameOptions,
     ) -> Result<(), Self::Err> {
         if frame_size.len() > frame_buffer.len() as u32 {
@@ -1401,6 +1398,7 @@ impl<Window> Renderer for WgpuRenderer<Window> {
             });
         }
 
+        let target_fps = frame_timing.average_fps;
         if !target_fps.is_finite() || target_fps <= 0.0 {
             return Err(RendererError::InvalidTargetFps(target_fps));
         }
@@ -1410,22 +1408,23 @@ impl<Window> Renderer for WgpuRenderer<Window> {
             return Ok(());
         }
 
-        self.frame_time_tracker.set_target_fps(target_fps);
+        let frame_duration = frame_timing.duration();
+        self.frame_time_tracker.increment_frame_time(frame_duration);
 
         if let Some(capture_state) = &mut self.capture_state {
             capture_state.reset_capturing_state(&self.device);
 
             if let Some(display_info) = self.pipelines.last_display_info
-                && (display_info.target_fps - target_fps).abs() > 1e-3
+                && (display_info.frame_timing.average_fps - target_fps).abs() > 1e-3
             {
                 capture_state.abort(CaptureAbortReason::FrameRateChanged {
-                    from: display_info.target_fps,
+                    from: display_info.frame_timing.average_fps,
                     to: target_fps,
                 });
             }
         }
 
-        let pipeline = self.pipelines.get_or_insert(frame_size, target_fps, options, || {
+        let pipeline = self.pipelines.get_or_insert(frame_size, frame_timing, options, || {
             log::info!(
                 "Creating render pipeline for frame size {frame_size:?} and pixel aspect ratio {}",
                 pixel_aspect_ratio_display(options.pixel_aspect_ratio)

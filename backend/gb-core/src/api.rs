@@ -17,9 +17,9 @@ use crate::{HardwareMode, audio, ppu};
 use bincode::{Decode, Encode};
 use gb_config::{GameBoyButton, GameBoyInputs, GbAspectRatio, GbAudioResampler, GbPalette};
 use jgenesis_common::frontend::{
-    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, GamepadFeatures,
-    InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter, SuggestedWindowSize,
-    TickEffect, TickResult,
+    AudioOutput, Color, ColorCorrection, EmulatorConfigTrait, EmulatorTrait, FrameTiming,
+    GamepadFeatures, InputPoller, PartialClone, RenderFrameOptions, Renderer, SaveWriter,
+    SuggestedWindowSize, TickEffect, TickResult,
 };
 use jgenesis_proc_macros::ConfigDisplay;
 use std::fmt::{Debug, Display};
@@ -59,7 +59,6 @@ pub struct GameBoyEmulatorConfig {
     pub gbc_color_correction: ColorCorrection,
     pub frame_blending: bool,
     pub audio_resampler: GbAudioResampler,
-    pub audio_60hz_hack: bool,
     pub allow_opposing_joypad_directions: bool,
 }
 
@@ -186,6 +185,15 @@ impl GameBoyEmulator {
         })
     }
 
+    fn frame_timing(&self) -> FrameTiming {
+        let dots_per_frame = f64::from(ppu::DOTS_PER_LINE) * f64::from(ppu::LINES_PER_FRAME);
+        let fps = 2.0 * audio::GB_APU_FREQUENCY / dots_per_frame; // Approximately 59.73 Hz
+
+        let duration = self.ppu.last_frame_duration();
+
+        FrameTiming { average_fps: fps, duration: Some(duration) }
+    }
+
     pub fn copy_background(&self, tile_map: BackgroundTileMap, out: &mut [Color]) {
         self.ppu.copy_background(tile_map, self.cgb_registers.dmg_compatibility, out);
     }
@@ -271,7 +279,7 @@ impl EmulatorTrait for GameBoyEmulator {
                 .render_frame(
                     self.rgba_buffer.as_ref(),
                     ppu::FRAME_SIZE,
-                    self.target_fps(),
+                    self.frame_timing(),
                     self.config.render_options(self.hardware_mode),
                 )
                 .map_err(GameBoyError::Rendering)?;
@@ -301,7 +309,7 @@ impl EmulatorTrait for GameBoyEmulator {
         renderer.render_frame(
             self.rgba_buffer.as_ref(),
             ppu::FRAME_SIZE,
-            self.target_fps(),
+            self.frame_timing(),
             self.config.render_options(self.hardware_mode),
         )
     }
@@ -330,16 +338,6 @@ impl EmulatorTrait for GameBoyEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        if self.config.audio_60hz_hack {
-            60.0
-        } else {
-            // Approximately 59.73 Hz
-            let dots_per_frame = f64::from(ppu::DOTS_PER_LINE) * f64::from(ppu::LINES_PER_FRAME);
-            2.0 * audio::GB_APU_FREQUENCY / dots_per_frame
-        }
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {

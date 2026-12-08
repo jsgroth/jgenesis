@@ -10,7 +10,7 @@ use crate::{apu, audio, cpu, graphics, ppu};
 use bincode::{Decode, Encode};
 use jgenesis_common::frontend::{
     AudioOutput, Color, CompositeParams, EmulatorConfigTrait, EmulatorTrait, FrameSize,
-    InputPoller, NtscPerFrameParams, PartialClone, RenderFrameOptions, Renderer,
+    FrameTiming, InputPoller, NtscPerFrameParams, PartialClone, RenderFrameOptions, Renderer,
     SamplesPerColorCycle, SaveWriter, SuggestedWindowSize, TickEffect, TickResult, TimingMode,
 };
 use jgenesis_proc_macros::ConfigDisplay;
@@ -222,7 +222,7 @@ impl NesEmulator {
             return renderer.render_frame(
                 &[Color::BLACK],
                 FrameSize { width: 1, height: 1 },
-                self.target_fps(),
+                FrameTiming::from_average_fps(self.target_fps()),
                 RenderFrameOptions::default(),
             );
         }
@@ -232,7 +232,7 @@ impl NesEmulator {
         renderer.render_frame(
             self.rgba_frame_buffer.as_slice(),
             frame_size,
-            self.target_fps(),
+            FrameTiming::from_average_fps(self.target_fps()),
             RenderFrameOptions {
                 pixel_aspect_ratio,
                 composite_params: Some(CompositeParams {
@@ -267,6 +267,16 @@ impl NesEmulator {
                 .saturating_sub(overscan.top)
                 .saturating_sub(overscan.bottom)
                 .into(),
+        }
+    }
+
+    fn target_fps(&self) -> f64 {
+        let timing_mode = self.bus.mapper().timing_mode();
+        match (timing_mode, self.config.audio_refresh_rate_adjustment) {
+            (TimingMode::Ntsc, true) => 60.0,
+            (TimingMode::Ntsc, false) => audio::NTSC_NES_NATIVE_DISPLAY_RATE,
+            (TimingMode::Pal, true) => 50.0,
+            (TimingMode::Pal, false) => audio::PAL_NES_NATIVE_DISPLAY_RATE,
         }
     }
 
@@ -402,16 +412,6 @@ impl EmulatorTrait for NesEmulator {
 
     fn to_save_state(&self) -> Self::SaveState {
         self.partial_clone()
-    }
-
-    fn target_fps(&self) -> f64 {
-        let timing_mode = self.bus.mapper().timing_mode();
-        match (timing_mode, self.config.audio_refresh_rate_adjustment) {
-            (TimingMode::Ntsc, true) => 60.0,
-            (TimingMode::Ntsc, false) => audio::NTSC_NES_NATIVE_DISPLAY_RATE,
-            (TimingMode::Pal, true) => 50.0,
-            (TimingMode::Pal, false) => audio::PAL_NES_NATIVE_DISPLAY_RATE,
-        }
     }
 
     fn update_audio_output_frequency(&mut self, output_frequency: u64) {
