@@ -18,6 +18,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 use std::ops::Deref;
 use std::rc::Rc;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CanonicalInput(GenericInput);
@@ -333,6 +334,11 @@ fn gamepad_has_sensor(gamepad: &Gamepad, sensor_type: SensorType) -> bool {
     // SAFETY: I think this function being marked unsafe is a mistake? It doesn't have a safety
     // comment, and there doesn't seem to be anything unsafe about it...
     unsafe { gamepad.has_sensor(sensor_type) }
+}
+
+fn joystick_has_rumble(joystick: &Joystick) -> bool {
+    // SAFETY: Same comment as above
+    unsafe { joystick.has_rumble() }
 }
 
 fn read_initial_axis_directions(joystick: &Joystick) -> InitialAxisDirections {
@@ -690,6 +696,7 @@ struct GyroState {
 pub(crate) struct InputMapper<Button> {
     joysticks: Rc<RefCell<Joysticks>>,
     axis_deadzone: i16,
+    rumble_enabled: bool,
     accelerometer: AccelerometerState,
     gyro: GyroState,
     state: InputMapperState<Button>,
@@ -712,6 +719,7 @@ where
         Self {
             joysticks,
             axis_deadzone: config.axis_deadzone,
+            rumble_enabled: config.rumble_enabled,
             accelerometer: AccelerometerState {
                 control: config.accelerometer_control,
                 invert_axes: config.invert_accelerometer_axes,
@@ -737,6 +745,7 @@ where
         }
 
         self.axis_deadzone = config.axis_deadzone;
+        self.rumble_enabled = config.rumble_enabled;
         self.accelerometer.control = config.accelerometer_control;
         self.accelerometer.invert_axes = config.invert_accelerometer_axes;
         self.gyro.control = config.gyro_control;
@@ -892,6 +901,19 @@ where
                 self.state.unset_all_gamepad_inputs();
             }
             _ => {}
+        }
+    }
+
+    pub fn set_rumble(&mut self, intensity: u16, duration: Duration) {
+        if !self.rumble_enabled {
+            return;
+        }
+
+        let mut joysticks = self.joysticks.borrow_mut();
+        for (joystick, _) in &mut joysticks.open_joysticks {
+            if joystick_has_rumble(joystick) {
+                joystick.set_rumble(intensity, intensity, duration.as_millis() as u32);
+            }
         }
     }
 

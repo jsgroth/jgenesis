@@ -400,6 +400,12 @@ impl App {
                 }
             });
 
+            let rect =
+                ui.checkbox(&mut self.config.input.rumble_enabled, "Rumble enabled").interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(WINDOW, helptext::RUMBLE);
+            }
+
             let rect = ui
                 .group(|ui| {
                     ui.label("Accelerometer control (Tilt sensor)");

@@ -223,7 +223,7 @@ impl Cartridge {
                 (mapper, has_battery)
             }
             0x0F..=0x13 => {
-                let has_rtc = mapper_byte == 0x0F || mapper_byte == 0x10;
+                let has_rtc = matches!(mapper_byte, 0x0F | 0x10);
                 let rtc = has_rtc
                     .then(|| save_writer.load_serialized("rtc").ok().unwrap_or_else(Mbc3Rtc::new));
                 let mapper = Mapper::Mbc3(Mbc3::new(rom.len() as u32, sram_len as u32, rtc));
@@ -234,8 +234,11 @@ impl Cartridge {
                 (mapper, has_battery)
             }
             0x19..=0x1E => {
-                let mapper = Mapper::Mbc5(Mbc5::new(rom.len() as u32, sram_len as u32));
-                let has_battery = mapper_byte == 0x1B || mapper_byte == 0x1E;
+                let has_rumble = matches!(mapper_byte, 0x1C..=0x1E);
+                let mapper = Mapper::Mbc5(Mbc5::new(rom.len() as u32, sram_len as u32, has_rumble));
+                let has_battery = matches!(mapper_byte, 0x1B | 0x1E);
+
+                log::info!("MBC5 rumble motor: {has_rumble}");
 
                 (mapper, has_battery)
             }
@@ -336,8 +339,17 @@ impl Cartridge {
     }
 
     pub fn tick_cpu(&mut self) {
-        if let Mapper::Huc3(huc3) = &mut self.mapper {
-            huc3.tick_cpu();
+        match &mut self.mapper {
+            Mapper::Mbc5(mbc5) => mbc5.tick_cpu(),
+            Mapper::Huc3(huc3) => huc3.tick_cpu(),
+            _ => {}
+        }
+    }
+
+    pub fn take_rumble_intensity(&mut self) -> Option<u16> {
+        match &mut self.mapper {
+            Mapper::Mbc5(mbc5) => mbc5.take_rumble_intensity(),
+            _ => None,
         }
     }
 }

@@ -385,6 +385,10 @@ impl<Emulator: EmulatorTrait> RunnerThreadHandle<Emulator> {
         self.input_poller_handle.update_inputs(inputs);
     }
 
+    pub fn take_rumble_intensity(&self) -> u16 {
+        self.input_poller_handle.take_rumble_intensity()
+    }
+
     /// Send a command to the runner thread.
     ///
     /// # Errors

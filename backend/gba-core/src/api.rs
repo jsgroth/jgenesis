@@ -344,6 +344,12 @@ impl EmulatorTrait for GameBoyAdvanceEmulator {
 
             self.drain_apu(audio_output).map_err(GbaError::Audio)?;
 
+            if let Some(rumble_intensity) =
+                self.bus.cartridge.take_rumble_intensity(self.bus.state.cycles)
+            {
+                input_poller.set_rumble(rumble_intensity);
+            }
+
             renderer
                 .render_frame(
                     self.bus.ppu.frame_buffer(),

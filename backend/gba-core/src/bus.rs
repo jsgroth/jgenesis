@@ -761,11 +761,11 @@ impl Bus {
         self.update_open_bus::<SIZE>(value);
 
         self.state.cycles += self.rom_access_cycles(address);
-        self.cartridge.write_rom(address, value as u16);
+        self.cartridge.write_rom(address, value as u16, self.state.cycles);
 
         if SIZE == OpSize::WORD {
             self.state.cycles += self.rom_access_cycles(address | 2);
-            self.cartridge.write_rom(address | 2, (value >> 16) as u16);
+            self.cartridge.write_rom(address | 2, (value >> 16) as u16, self.state.cycles);
         }
     }
 

@@ -16,6 +16,13 @@ pub const AXIS_DEADZONE: HelpText = HelpText {
     ],
 };
 
+pub const RUMBLE: HelpText = HelpText {
+    heading: "Rumble Enabled",
+    text: &[
+        "Whether to enable gamepad rumble in GBC and GBA games that have a rumble motor in the cartridge.",
+    ],
+};
+
 pub const ACCELEROMETER_CONTROL: HelpText = HelpText {
     heading: "Accelerometer Control",
     text: &[

@@ -261,6 +261,10 @@ impl EmulatorTrait for GameBoyEmulator {
         self.apu.drain_samples_into(audio_output).map_err(GameBoyError::Audio)?;
 
         if self.ppu.frame_complete() {
+            if let Some(rumble_intensity) = self.cartridge.take_rumble_intensity() {
+                input_poller.set_rumble(rumble_intensity);
+            }
+
             self.ppu.clear_frame_complete();
             self.rgba_buffer.copy_from(self.ppu.frame_buffer(), self.hardware_mode, &self.config);
             renderer

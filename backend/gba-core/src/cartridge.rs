@@ -6,6 +6,7 @@ mod flashrom;
 mod gpio;
 mod gyro;
 mod rtc;
+mod rumble;
 mod solar;
 
 use crate::cartridge::accelerometer::Accelerometer;
@@ -14,6 +15,7 @@ use crate::cartridge::flashrom::{FlashRom64K, FlashRom128K};
 use crate::cartridge::gpio::{GpioPeripherals, GpioPort};
 use crate::cartridge::gyro::Gyroscope;
 use crate::cartridge::rtc::SeikoRealTimeClock;
+use crate::cartridge::rumble::RumbleMotor;
 use crate::cartridge::solar::SolarSensor;
 use crate::dma::TransferUnit;
 use crate::interrupts::InterruptRegisters;
@@ -249,12 +251,18 @@ impl Cartridge {
             log::info!("Detected solar sensor peripheral; assuming RTC is also present");
         }
 
+        let has_rumble = has_gyro || game_code == Some(b'V');
+        if has_rumble {
+            log::info!("Detected rumble motor");
+        }
+
         // TODO allow forcing RTC?
         let rtc =
             has_solar_sensor.then(|| initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new));
         let solar = has_solar_sensor.then(SolarSensor::new);
         let accelerometer = has_accelerometer.then(Accelerometer::new);
         let gyro = has_gyro.then(Gyroscope::new);
+        let rumble = has_rumble.then(RumbleMotor::new);
 
         Self {
             rom: Rom(rom.into_boxed_slice()),
@@ -265,7 +273,7 @@ impl Cartridge {
             rw_memory_dirty: false,
             min_eeprom_address,
             gpio: GpioPort::new(),
-            gpio_peripherals: GpioPeripherals { rtc, solar, gyro },
+            gpio_peripherals: GpioPeripherals { rtc, solar, gyro, rumble },
             accelerometer,
             initial_save,
             initial_rtc,
@@ -352,13 +360,13 @@ impl Cartridge {
         }
     }
 
-    pub fn write_rom(&mut self, address: u32, value: u16) {
+    pub fn write_rom(&mut self, address: u32, value: u16, cycles: u64) {
         debug_assert!((0x08000000..0x0E000000).contains(&address));
 
         let address = self.update_burst_state(address);
 
         if (0x080000C4..0x080000CA).contains(&address) {
-            self.gpio_write(address, value);
+            self.gpio_write(address, value, cycles);
             return;
         }
 
@@ -378,15 +386,20 @@ impl Cartridge {
         }
     }
 
-    fn gpio_write(&mut self, address: u32, value: u16) {
-        if self.gpio_peripherals.gyro.is_none() && self.gpio_peripherals.rtc.is_none() {
+    fn gpio_write(&mut self, address: u32, value: u16, cycles: u64) {
+        // Only auto-create the RTC on GPIO writes if the cartridge doesn't already have a writable
+        // GPIO peripheral (gyro sensor / rumble)
+        if self.gpio_peripherals.rtc.is_none()
+            && self.gpio_peripherals.gyro.is_none()
+            && self.gpio_peripherals.rumble.is_none()
+        {
             log::info!("Auto-detected RTC based on write to ${address:07X}");
             self.gpio_peripherals.rtc =
                 Some(self.initial_rtc.clone().unwrap_or_else(SeikoRealTimeClock::new));
         }
 
         match address {
-            0x080000C4 => self.gpio.write_data(value, &mut self.gpio_peripherals),
+            0x080000C4 => self.gpio.write_data(value, &mut self.gpio_peripherals, cycles),
             0x080000C6 => self.gpio.write_pin_directions(value),
             0x080000C8 => self.gpio.write_mode(value),
             _ => {}
@@ -556,6 +569,10 @@ impl Cartridge {
 
     pub fn has_gyroscope(&self) -> bool {
         self.gpio_peripherals.gyro.is_some()
+    }
+
+    pub fn take_rumble_intensity(&mut self, cycles: u64) -> Option<u16> {
+        self.gpio_peripherals.rumble.as_mut().map(|rumble| rumble.take_intensity(cycles))
     }
 
     pub fn debug_rom_view(&mut self) -> impl DebugMemoryView {

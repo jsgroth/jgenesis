@@ -340,6 +340,15 @@ pub trait MappableInputs<Button> {
 
 pub trait InputPoller<Inputs> {
     fn poll(&mut self) -> &Inputs;
+
+    /// Set rumble intensity, from `0x0000` (off) to `0xFFFF` (maximum).
+    ///
+    /// Backends should call this at least once per frame while rumble is active. They do not have
+    /// to call this again after rumble stops.
+    ///
+    /// When this is called with a non-zero value, the frontend should make the rumble stay active
+    /// for a single frame or slightly longer.
+    fn set_rumble(&mut self, intensity: u16);
 }
 
 pub struct ConstantInputPoller<'a, Inputs>(pub &'a Inputs);
@@ -348,6 +357,8 @@ impl<Inputs> InputPoller<Inputs> for ConstantInputPoller<'_, Inputs> {
     fn poll(&mut self) -> &Inputs {
         self.0
     }
+
+    fn set_rumble(&mut self, _intensity: u16) {}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

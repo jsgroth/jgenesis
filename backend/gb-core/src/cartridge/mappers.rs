@@ -288,6 +288,14 @@ impl Mbc3 {
     }
 }
 
+#[derive(Debug, Clone, Default, Encode, Decode)]
+struct Mbc5Rumble {
+    active: bool,
+    active_cycles: u32,
+    total_cycles: u32,
+    last_active_ratio: f64,
+}
+
 #[derive(Debug, Clone, Encode, Decode)]
 pub struct Mbc5 {
     rom_bank: u16,
@@ -295,16 +303,18 @@ pub struct Mbc5 {
     ram_bank: u8,
     ram_addr_mask: u32,
     ram_enabled: bool,
+    rumble: Option<Mbc5Rumble>,
 }
 
 impl Mbc5 {
-    pub fn new(rom_len: u32, ram_len: u32) -> Self {
+    pub fn new(rom_len: u32, ram_len: u32, has_rumble: bool) -> Self {
         Self {
             rom_bank: 1,
             rom_addr_mask: rom_len - 1,
             ram_bank: 0,
             ram_addr_mask: if ram_len != 0 { ram_len - 1 } else { 0 },
             ram_enabled: false,
+            rumble: has_rumble.then(Mbc5Rumble::default),
         }
     }
 
@@ -333,13 +343,56 @@ impl Mbc5 {
             }
             0x4000..=0x5FFF => {
                 // RAM bank / rumble motor
-                // TODO support rumble
-                self.ram_bank = value & 0x0F;
+                match &mut self.rumble {
+                    Some(rumble) => {
+                        // If the cartridge has a rumble motor, bit 3 maps to rumble instead of RAM bank
+                        self.ram_bank = value & 0x7;
+                        rumble.active = value.bit(3);
+                    }
+                    None => {
+                        self.ram_bank = value & 0xF;
+                    }
+                }
+
                 log::trace!("RAM bank: {:02X}", self.ram_bank);
+                log::trace!(
+                    "Rumble active: {}",
+                    self.rumble.as_ref().is_some_and(|rumble| rumble.active)
+                );
             }
             0x6000..=0x7FFF => {}
             _ => panic!("Invalid cartridge address: {address:06X}"),
         }
+    }
+
+    pub fn tick_cpu(&mut self) {
+        if let Some(rumble) = &mut self.rumble {
+            rumble.total_cycles += 1;
+            rumble.active_cycles += u32::from(rumble.active);
+        }
+    }
+
+    pub fn take_rumble_intensity(&mut self) -> Option<u16> {
+        let rumble = self.rumble.as_mut()?;
+
+        if rumble.total_cycles == 0 {
+            // Should never happen, but avoid div by 0 if it does
+            return None;
+        }
+
+        let active_ratio = f64::from(rumble.active_cycles) / f64::from(rumble.total_cycles);
+        rumble.active_cycles = 0;
+        rumble.total_cycles = 0;
+
+        // Smooth rumble intensity decreases, feels better on modern gamepads
+        let intensity = if active_ratio >= rumble.last_active_ratio {
+            active_ratio
+        } else {
+            f64::midpoint(active_ratio, rumble.last_active_ratio)
+        };
+        rumble.last_active_ratio = active_ratio;
+
+        Some((intensity * f64::from(u16::MAX)).round().clamp(0.0, u16::MAX.into()) as u16)
     }
 }
 

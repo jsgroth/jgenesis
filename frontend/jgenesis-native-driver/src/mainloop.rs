@@ -610,6 +610,11 @@ where
 
         self.runner.set_paused(paused);
 
+        let rumble_intensity = self.runner.take_rumble_intensity();
+        if rumble_intensity != 0 {
+            self.input_mapper.set_rumble(rumble_intensity, Duration::from_millis(30));
+        }
+
         for event in Rc::clone(&self.event_pump).borrow_mut().poll_iter() {
             sdl_event_handler(&event);
 

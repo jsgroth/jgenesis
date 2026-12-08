@@ -4,6 +4,7 @@
 
 use crate::cartridge::gyro::{GyroWrite, Gyroscope};
 use crate::cartridge::rtc::{RtcWrite, SeikoRealTimeClock};
+use crate::cartridge::rumble::RumbleMotor;
 use crate::cartridge::solar::{SolarSensor, SolarSensorWrite};
 use bincode::{Decode, Encode};
 use jgenesis_common::define_bit_enum;
@@ -25,6 +26,7 @@ pub struct GpioPeripherals {
     pub rtc: Option<SeikoRealTimeClock>,
     pub solar: Option<SolarSensor>,
     pub gyro: Option<Gyroscope>,
+    pub rumble: Option<RumbleMotor>,
 }
 
 impl GpioPort {
@@ -37,7 +39,7 @@ impl GpioPort {
     }
 
     // $080000C4
-    pub fn write_data(&mut self, value: u16, peripherals: &mut GpioPeripherals) {
+    pub fn write_data(&mut self, value: u16, peripherals: &mut GpioPeripherals, cycles: u64) {
         let pin = |i: u8| match self.pin_directions[i as usize] {
             GpioPinDirection::Input => i != 3, // Pin 3 is pulled low when set to input and peripheral does not respond
             GpioPinDirection::Output => value.bit(i),
@@ -55,6 +57,10 @@ impl GpioPort {
 
         if let Some(gyro) = &mut peripherals.gyro {
             gyro.write(GyroWrite { reset: pin(0), clock: pin(1) });
+        }
+
+        if let Some(rumble) = &mut peripherals.rumble {
+            rumble.set_active(pin(3), cycles);
         }
 
         self.last_write = value as u8;

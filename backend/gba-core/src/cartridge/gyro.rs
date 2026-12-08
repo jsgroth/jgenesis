@@ -29,9 +29,7 @@ impl Gyroscope {
     pub fn update_gyroscope(&mut self, gyroscope: FiniteF32) {
         const U12_MAX: f32 = ((1 << 12) - 1) as f32;
 
-        // Invert to make - counterclockwise and + clockwise
-        let gyroscope = -gyroscope.get();
-        self.rotation = (gyroscope * ROTATION_SCALE_FACTOR + f32::from(GYRO_CENTER))
+        self.rotation = (gyroscope.get() * ROTATION_SCALE_FACTOR + f32::from(GYRO_CENTER))
             .round()
             .clamp(0.0, U12_MAX) as u16;
 
