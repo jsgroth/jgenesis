@@ -217,6 +217,105 @@ impl SsfMapper {
     }
 }
 
+#[derive(Debug, Clone, Copy, Encode, Decode)]
+struct UnlGamtecRegMapper {
+    regs: [u8; 3],
+}
+
+impl UnlGamtecRegMapper {
+    fn process_regs(&mut self) {
+        // First register: operand
+        // Second register: operation
+        // Third register: result
+        match self.regs[1] & 0b11 {
+            0 => {
+                // Shift operand to the left by 1
+                self.regs[2] = self.regs[0] << 1;
+            }
+            1 => {
+                // Shift operand to the right by 1
+                self.regs[2] = self.regs[0] >> 1;
+            }
+            2 => {
+                // Swap nibbles of the operand.
+                self.regs[2] = self.regs[0].rotate_left(4);
+            }
+            3 => {
+                // Swap bits of the operand.
+                self.regs[2] = self.regs[0].reverse_bits();
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[must_use]
+    pub fn new() -> Self {
+        Self { regs: [0_u8; 3] }
+    }
+
+    pub fn read_byte(self, address: u32, rom: &Rom, _external: &ExternalMemory) -> Option<u8> {
+        if address & 0xF00000 == 0x600000 {
+            // check if the read is for the 4th register, since that doesn't exist.
+            if address & 0b110 == 0b110 {
+                return Some(0);
+            }
+
+            if address & 1 == 1 {
+                Some(self.regs[((address & 0b110) >> 1) as usize])
+            } else {
+                Some(0)
+            }
+        } else {
+            rom.read_byte(address)
+        }
+    }
+
+    pub fn read_word(self, address: u32, rom: &Rom, _external: &ExternalMemory) -> Option<u16> {
+        if address & 0xF00000 == 0x600000 {
+            // check if the read is for the 4th register, since that doesn't exist.
+            if address & 0b110 == 0b110 {
+                return Some(0);
+            }
+
+            Some(u16::from(self.regs[((address & 0b110) >> 1) as usize]))
+        } else {
+            rom.read_word(address)
+        }
+    }
+
+    pub fn write_byte(&mut self, address: u32, value: u8, _external: &mut ExternalMemory) {
+        if address & 0xF00000 == 0x600000 && address & 1 == 1 {
+            // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
+            // character select screen
+            let reg = ((address & 0b110) >> 1) as usize;
+
+            if reg > 2 {
+                return;
+            }
+
+            self.regs[reg] = value;
+
+            self.process_regs();
+        }
+    }
+
+    pub fn write_word(&mut self, address: u32, value: u16, _external: &mut ExternalMemory) {
+        if address & 0xF00000 == 0x600000 {
+            // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
+            // character select screen
+            let reg = ((address & 0b110) >> 1) as usize;
+
+            if reg > 2 {
+                return;
+            }
+
+            self.regs[reg] = value as u8;
+
+            self.process_regs();
+        }
+    }
+}
+
 #[derive(Debug, Clone, Encode, Decode)]
 enum Mapper {
     Basic(BasicMapper),
@@ -224,9 +323,10 @@ enum Mapper {
     Svp(Box<Svp>),
     // TODO this mapper is probably not implemented correctly - seems to have ROM banking
     UnlRockmanX3,
-
     // returns constant bytes at $400000-$4000006
     UnlGamtec([u8; 4]),
+    // register-based mapper over $600000-$600005
+    UnlGamtecReg(UnlGamtecRegMapper),
 }
 
 impl Mapper {
@@ -241,7 +341,7 @@ impl Mapper {
             }
             Self::UnlRockmanX3 => rom.read_byte(address),
             Self::UnlGamtec(words) => {
-                if address & 0xFFFFFF00 == 0x400000 {
+                if address & 0xFFFF00 == 0x400000 {
                     if address & 1 == 1 {
                         // odd addresses should return 0
                         Some(0)
@@ -252,6 +352,7 @@ impl Mapper {
                     rom.read_byte(address)
                 }
             }
+            Self::UnlGamtecReg(mapper) => mapper.read_byte(address, rom, external),
         }
     }
 
@@ -271,12 +372,13 @@ impl Mapper {
             Self::UnlGamtec(words) => {
                 // some games read from the mapper using word accesses, the rest should be using
                 // byte accesses.
-                if address & 0x400000 == 0x400000 {
+                if address & 0xFFFF00 == 0x400000 {
                     Some(u16::from(words[((address & 0b110) >> 1) as usize]) << 8)
                 } else {
                     rom.read_word(address)
                 }
             }
+            Self::UnlGamtecReg(mapper) => mapper.read_word(address, rom, external),
         }
     }
 
@@ -285,7 +387,9 @@ impl Mapper {
             Self::Basic(mapper) => mapper.read_word(address, rom, external),
             Self::Ssf(mapper) => mapper.read_word(address, rom, external),
             Self::Svp(svp) => Some(svp.m68k_peek(address, &rom.0)),
-            Self::UnlRockmanX3 | Self::UnlGamtec(..) => rom.read_word(address),
+            Self::UnlRockmanX3 | Self::UnlGamtec(..) | Self::UnlGamtecReg(..) => {
+                rom.read_word(address)
+            }
         }
     }
 
@@ -295,6 +399,7 @@ impl Mapper {
             Self::Ssf(mapper) => mapper.write_byte(address, value, external),
             Self::Svp(svp) => svp.m68k_write_byte(address, value),
             Self::UnlRockmanX3 | Self::UnlGamtec(..) => {}
+            Self::UnlGamtecReg(mapper) => mapper.write_byte(address, value, external),
         }
     }
 
@@ -304,6 +409,7 @@ impl Mapper {
             Self::Ssf(mapper) => mapper.write_word(address, value, external),
             Self::Svp(svp) => svp.m68k_write_word(address, value),
             Self::UnlRockmanX3 | Self::UnlGamtec(..) => {}
+            Self::UnlGamtecReg(mapper) => mapper.write_word(address, value, external),
         }
     }
 
@@ -312,7 +418,7 @@ impl Mapper {
             Self::Basic(mapper) => mapper.write_register(address, value),
             Self::Ssf(mapper) => mapper.write_register(address, value),
             Self::Svp(svp) => svp.m68k_write_byte(address, value),
-            Self::UnlRockmanX3 | Self::UnlGamtec(..) => {}
+            Self::UnlRockmanX3 | Self::UnlGamtec(..) | Self::UnlGamtecReg(..) => {}
         }
     }
 
@@ -321,7 +427,7 @@ impl Mapper {
             Self::Basic(mapper) => mapper.write_register(address | 1, value as u8),
             Self::Ssf(mapper) => mapper.write_register(address | 1, value as u8),
             Self::Svp(svp) => svp.m68k_write_word(address, value),
-            Self::UnlRockmanX3 | Self::UnlGamtec(..) => {}
+            Self::UnlRockmanX3 | Self::UnlGamtec(..) | Self::UnlGamtecReg(..) => {}
         }
     }
 
@@ -332,6 +438,7 @@ impl Mapper {
             Self::Svp(..) => "SVP",
             Self::UnlRockmanX3 => "Unlicensed Rockman X3 (counterfeit)",
             Self::UnlGamtec(..) => "Unlicensed Gamtec/Chuanpu",
+            Self::UnlGamtecReg(..) => "Unlicensed Gamtec/Chuanpu (register-based)",
         }
     }
 }
@@ -497,7 +604,7 @@ impl Cartridge {
         } else if checksum == ROCKMAN_X3_CHECKSUM {
             Mapper::UnlRockmanX3
         } else if let Some(mapper) = is_unl_gamtec(checksum) {
-            Mapper::UnlGamtec(mapper)
+            mapper
         } else {
             Mapper::Basic(BasicMapper::new(initial_ram_mapped))
         };
@@ -860,18 +967,33 @@ pub fn is_six_button_incompatible(rom: &[u8]) -> bool {
     SERIAL_NUMBERS.contains(&serial_number)
 }
 
-fn is_unl_gamtec(crc: u32) -> Option<[u8; 4]> {
+fn is_unl_gamtec(crc: u32) -> Option<Mapper> {
+    macro_rules! gamtec {
+        ($arr:expr) => {
+            Some(Mapper::UnlGamtec($arr))
+        };
+    }
+
     match crc {
         // Ya Se Chuan Shuo
-        0x095B9A15 => Some([0x63, 0x98, 0xC9, 0x18]),
+        0x095B9A15 => gamtec!([0x63, 0x98, 0xC9, 0x18]),
         // Rockman X3 (original)
         // Soul Blade
-        0x188DA9F0 | 0xF26F88D1 => Some([0x63, 0x98, 0xC9, 0xF0]),
+        0x188DA9F0 | 0xF26F88D1 => gamtec!([0x63, 0x98, 0xC9, 0xF0]),
         // Super Bubble Bobble
-        0x4820A161 => Some([0x55, 0x0F, 0x00, 0x00]),
+        0x4820A161 => gamtec!([0x55, 0x0F, 0x00, 0x00]),
         // Chaoji Poker
         // Huan Le Tao Qi Shu - Smart Mouse
-        0xC37E6858 | 0xDECDF740 => Some([0x55, 0x0F, 0xAA, 0xF0]),
+        0xC37E6858 | 0xDECDF740 => gamtec!([0x55, 0x0F, 0xAA, 0xF0]),
+        // Top Fighter 2000 MK VIII
+        // Soul Edge VS Samurai Spirits
+        // Mulan
+        // Pocket Monsters II
+        // Super King Kong 99
+        // Super Donkey Kong 99
+        // Gunfight 3-in-1
+        0xF75519DC | 0xB11BD611 | 0x796882B8 | 0x30F7031F | 0x413DFEE2 | 0x8E7D9177
+        | 0xE5785D45 => Some(Mapper::UnlGamtecReg(UnlGamtecRegMapper::new())),
         _ => None,
     }
 }
