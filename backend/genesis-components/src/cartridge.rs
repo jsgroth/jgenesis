@@ -1019,8 +1019,9 @@ fn is_unl_gamtec(crc: u32) -> Option<Mapper> {
         // Super King Kong 99
         // Super Donkey Kong 99
         // Gunfight 3-in-1
+        // Pokemon Stadium
         0xF75519DC | 0xB11BD611 | 0x796882B8 | 0x30F7031F | 0x413DFEE2 | 0x8E7D9177
-        | 0xE5785D45 => Some(Mapper::UnlGamtecReg(UnlGamtecRegMapper::new())),
+        | 0xE5785D45 | 0xFE187C5D => Some(Mapper::UnlGamtecReg(UnlGamtecRegMapper::new())),
         _ => None,
     }
 }
