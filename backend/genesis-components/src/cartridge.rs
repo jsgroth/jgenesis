@@ -8,6 +8,7 @@ use jgenesis_common::debug::DebugBytesView;
 use jgenesis_common::num::{GetBit, U16Ext};
 use jgenesis_proc_macros::{FakeDecode, FakeEncode, PartialClone};
 use regex::Regex;
+use std::num::NonZeroU8;
 use std::sync::LazyLock;
 use std::{array, iter, mem};
 
@@ -220,6 +221,7 @@ impl SsfMapper {
 #[derive(Debug, Clone, Copy, Encode, Decode)]
 struct UnlGamtecRegMapper {
     regs: [u8; 3],
+    page: Option<NonZeroU8>,
 }
 
 impl UnlGamtecRegMapper {
@@ -248,9 +250,22 @@ impl UnlGamtecRegMapper {
         }
     }
 
+    fn translate_rom(self, address: u32) -> u32 {
+        match self.page {
+            Some(page) => {
+                if address < 0x0FFFFF {
+                    address | (u32::from(page.get()) << 15)
+                } else {
+                    address
+                }
+            }
+            None => address,
+        }
+    }
+
     #[must_use]
     pub fn new() -> Self {
-        Self { regs: [0_u8; 3] }
+        Self { regs: [0_u8; 3], page: None }
     }
 
     pub fn read_byte(self, address: u32, rom: &Rom, _external: &ExternalMemory) -> Option<u8> {
@@ -266,7 +281,7 @@ impl UnlGamtecRegMapper {
                 Some(0)
             }
         } else {
-            rom.read_byte(address)
+            rom.read_byte(self.translate_rom(address))
         }
     }
 
@@ -279,11 +294,17 @@ impl UnlGamtecRegMapper {
 
             Some(u16::from(self.regs[((address & 0b110) >> 1) as usize]))
         } else {
-            rom.read_word(address)
+            rom.read_word(self.translate_rom(address))
         }
     }
 
     pub fn write_byte(&mut self, address: u32, value: u8, _external: &mut ExternalMemory) {
+        if address > 0x6FFFFF {
+            log::debug!("ROM changed page. (value: {value:02X})");
+
+            self.page = NonZeroU8::new(value);
+        }
+
         if address & 0xF00000 == 0x600000 && address & 1 == 1 {
             // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
             // character select screen
@@ -300,6 +321,12 @@ impl UnlGamtecRegMapper {
     }
 
     pub fn write_word(&mut self, address: u32, value: u16, _external: &mut ExternalMemory) {
+        if address > 0x6FFFFF {
+            log::debug!("ROM changed page. (value: {:02X})", value as u8);
+
+            self.page = NonZeroU8::new(value as u8);
+        }
+
         if address & 0xF00000 == 0x600000 {
             // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
             // character select screen
