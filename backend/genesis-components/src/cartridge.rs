@@ -224,7 +224,9 @@ enum Mapper {
     Svp(Box<Svp>),
     // TODO this mapper is probably not implemented correctly - seems to have ROM banking
     UnlRockmanX3,
-    UnlGamtec([u16; 4]),
+
+    // returns constant bytes at $400000-$4000006
+    UnlGamtec([u8; 4]),
 }
 
 impl Mapper {
@@ -239,12 +241,12 @@ impl Mapper {
             }
             Self::UnlRockmanX3 => rom.read_byte(address),
             Self::UnlGamtec(words) => {
-                if address & 0x400000 == 0x400000 {
+                if address & 0xFFFFFF00 == 0x400000 {
                     if address & 1 == 1 {
                         // odd addresses should return 0
                         Some(0)
                     } else {
-                        Some(words[((address & 0b110) >> 1) as usize] as u8)
+                        Some(words[((address & 0b110) >> 1) as usize])
                     }
                 } else {
                     rom.read_byte(address)
@@ -268,9 +270,9 @@ impl Mapper {
             }
             Self::UnlGamtec(words) => {
                 // some games read from the mapper using word accesses, the rest should be using
-                // word accesses.
+                // byte accesses.
                 if address & 0x400000 == 0x400000 {
-                    Some(words[((address & 0b110) >> 1) as usize])
+                    Some(u16::from(words[((address & 0b110) >> 1) as usize]) << 8)
                 } else {
                     rom.read_word(address)
                 }
@@ -858,7 +860,7 @@ pub fn is_six_button_incompatible(rom: &[u8]) -> bool {
     SERIAL_NUMBERS.contains(&serial_number)
 }
 
-fn is_unl_gamtec(crc: u32) -> Option<[u16; 4]> {
+fn is_unl_gamtec(crc: u32) -> Option<[u8; 4]> {
     match crc {
         // Ya Se Chuan Shuo
         0x095B9A15 => Some([0x63, 0x98, 0xC9, 0x18]),
