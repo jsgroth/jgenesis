@@ -328,7 +328,7 @@ impl Mapper {
             Self::Basic(..) => "Basic",
             Self::Ssf(..) => "SSF",
             Self::Svp(..) => "SVP",
-            Self::UnlRockmanX3 => "Unlicensed Rockman X3",
+            Self::UnlRockmanX3 => "Unlicensed Rockman X3 (counterfeit)",
             Self::UnlGamtec(..) => "Unlicensed Gamtec/Chuanpu",
         }
     }
@@ -862,8 +862,9 @@ fn is_unl_gamtec(crc: u32) -> Option<[u16; 4]> {
     match crc {
         // Ya Se Chuan Shuo
         0x095B9A15 => Some([0x63, 0x98, 0xC9, 0x18]),
+        // Rockman X3 (original)
         // Soul Blade
-        0xF26F88D1 => Some([0x63, 0x98, 0xC9, 0xF0]),
+        0x188DA9F0 | 0xF26F88D1 => Some([0x63, 0x98, 0xC9, 0xF0]),
         // Super Bubble Bobble
         0x4820A161 => Some([0x55, 0x0F, 0x00, 0x00]),
         // Chaoji Poker
