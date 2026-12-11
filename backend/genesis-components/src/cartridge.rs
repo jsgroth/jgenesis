@@ -306,8 +306,6 @@ impl UnlGamtecRegMapper {
         }
 
         if address & 0xF00000 == 0x600000 && address & 1 == 1 {
-            // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
-            // character select screen
             let reg = ((address & 0b110) >> 1) as usize;
 
             if reg > 2 {
@@ -328,8 +326,6 @@ impl UnlGamtecRegMapper {
         }
 
         if address & 0xF00000 == 0x600000 {
-            // TODO: add ROM bank-switching (addresses > 0x6Fxxxx). games like Top Fighter 2000 just crash on the
-            // character select screen
             let reg = ((address & 0b110) >> 1) as usize;
 
             if reg > 2 {
