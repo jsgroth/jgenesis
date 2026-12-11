@@ -414,9 +414,8 @@ impl Mapper {
             Self::Basic(mapper) => mapper.read_word(address, rom, external),
             Self::Ssf(mapper) => mapper.read_word(address, rom, external),
             Self::Svp(svp) => Some(svp.m68k_peek(address, &rom.0)),
-            Self::UnlRockmanX3 | Self::UnlGamtec(..) | Self::UnlGamtecReg(..) => {
-                rom.read_word(address)
-            }
+            Self::UnlRockmanX3 | Self::UnlGamtec(..) => rom.read_word(address),
+            Self::UnlGamtecReg(mapper) => mapper.read_word(address, rom, external),
         }
     }
 
