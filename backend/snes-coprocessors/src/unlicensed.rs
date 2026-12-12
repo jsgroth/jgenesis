@@ -136,24 +136,20 @@ impl UnkCalculator {
             0x02 => {
                 // Set bit 0
                 self.value |= 0b1;
-                self.cancel = false;
             }
             0x03 => {
                 // Set bit 1
                 self.value |= 0b10;
-                self.cancel = false;
             }
             0x04 => {
                 // Set bit 2
                 self.value |= 0b100;
-                self.cancel = false;
             }
             0x05 => {
                 // Set bit 3
                 self.value |= 0b1000;
-                self.cancel = false;
             }
-            0x06 | 0x0F => {
+            0x06 => {
                 // Set direction (0x0F guessed from A Bug's Life)
                 self.direction = true;
                 self.cancel = false;
@@ -167,6 +163,11 @@ impl UnkCalculator {
                 // Do not apply operation to value (until the next change happens).
                 // NOTE: guessed from A Bug's Life's code
                 self.cancel = true;
+            }
+            0x0F => {
+                // Apply operation to the value and store it.
+                // NOTE: guessed from A Bug's Life's code
+                self.value = self.process_result()
             }
             _ => {
                 log::warn!("Unknown command sent to the mapper: [{address:02X}]");
