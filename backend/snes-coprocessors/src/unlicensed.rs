@@ -82,10 +82,46 @@ enum CalculatorOp {
 impl UnkCalculator {
     #[must_use]
     pub fn new() -> UnkCalculator {
-        UnkCalculator { value: 0, operation: CalculatorOp::Arithmetic, direction: false }
+        UnkCalculator {
+            value: 0,
+            operation: CalculatorOp::Arithmetic,
+            direction: false,
+            cancel: false,
+        }
     }
 
-    fn process(&mut self, address: u16) -> Option<u8> {
+    fn process_result(&self) -> u8 {
+        if self.cancel {
+            // If the operation has been cancelled, then we shouldn't do anything to the
+            // value.
+            return self.value & 0x0F;
+        }
+
+        let value = match self.operation {
+            CalculatorOp::Arithmetic => {
+                if self.direction {
+                    // decrement
+                    self.value - 1
+                } else {
+                    // increment
+                    self.value + 1
+                }
+            }
+            CalculatorOp::Shift => {
+                if self.direction {
+                    // shift right
+                    self.value >> 1
+                } else {
+                    // shift left
+                    self.value << 1
+                }
+            }
+        };
+
+        value & 0x0F
+    }
+
+    fn process(&mut self, address: u16) -> u8 {
         match (address >> 8) & 0b1111 {
             0x00 => {
                 // Clear all
@@ -93,89 +129,52 @@ impl UnkCalculator {
                 self.operation = CalculatorOp::Arithmetic;
                 self.direction = false;
                 self.cancel = false;
-
-                None
             }
             0x01 => {
-                // Process the operation and return result (no change).
-                if self.cancel {
-                    // If the operation has been cancelled, then we shouldn't do anything to the
-                    // value.
-                    return Some(self.value & 0x0F);
-                }
-
-                let value = match self.operation {
-                    CalculatorOp::Arithmetic => {
-                        if self.direction {
-                            // decrement
-                            self.value - 1
-                        } else {
-                            // increment
-                            self.value + 1
-                        }
-                    }
-                    CalculatorOp::Shift => {
-                        if self.direction {
-                            // shift right
-                            self.value >> 1
-                        } else {
-                            // shift left
-                            self.value << 1
-                        }
-                    }
-                };
-
-                Some(value & 0xF)
+                // Do nothing
             }
             0x02 => {
                 // Set bit 0
                 self.value |= 0b1;
                 self.cancel = false;
-                None
             }
             0x03 => {
                 // Set bit 1
                 self.value |= 0b10;
                 self.cancel = false;
-                None
             }
             0x04 => {
                 // Set bit 2
                 self.value |= 0b100;
                 self.cancel = false;
-                None
             }
             0x05 => {
                 // Set bit 3
                 self.value |= 0b1000;
                 self.cancel = false;
-                None
             }
-            0x06 => {
-                // Set direction
+            0x06 | 0x0F => {
+                // Set direction (0x0F guessed from A Bug's Life)
                 self.direction = true;
                 self.cancel = false;
-                None
             }
             0x07 => {
                 // Set operation
                 self.operation = CalculatorOp::Shift;
                 self.cancel = false;
-                None
             }
             0x08 => {
                 // Do not apply operation to value (until the next change happens).
                 // NOTE: guessed from A Bug's Life's code
                 self.cancel = true;
-
-                None
             }
             _ => {
                 log::warn!("Unknown command sent to the mapper: [{address:02X}]");
                 self.cancel = false;
-                None
             }
         }
+
+        self.process_result()
     }
 
     pub fn write(&mut self, address: u16, _value: u8) {
@@ -184,6 +183,6 @@ impl UnkCalculator {
     }
 
     pub fn read(&mut self, address: u16) -> Option<u8> {
-        self.process(address)
+        Some(self.process(address))
     }
 }

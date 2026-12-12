@@ -495,7 +495,9 @@ impl Cartridge {
             }
             Self::UnlCalculator(rom, chip) => {
                 return match (bank, offset) {
-                    (0x80..=0xBF, 0x8000..=0xFFFF) => chip.read(offset as u16),
+                    (0x00..=0x3F, 0x6000..=0x7FFF) | (0x80..=0xBF, 0x8000..=0xFFFF) => {
+                        chip.read(offset as u16)
+                    }
                     _ => match lorom_map_address(address, rom.len() as u32, 0) {
                         CartridgeAddress::Rom(rom_addr) => Some(rom[rom_addr as usize]),
                         _ => None,
@@ -621,11 +623,12 @@ impl Cartridge {
                     chip.write(value);
                 }
             }
-            Self::UnlCalculator(_rom, chip) => {
-                if let (0x80..=0xBF, 0x8000..=0xFFFF) = (bank, offset) {
+            Self::UnlCalculator(_rom, chip) => match (bank, offset) {
+                (0x00..=0x3F, 0x6000..=0x7FFF) | (0x80..=0xBF, 0x8000..=0xFFFF) => {
                     chip.write(offset as u16, value);
                 }
-            }
+                _ => (),
+            },
             Self::UnlBSBank { rom: _, bitswap, bankswitch } => match (bank, offset) {
                 (0x88..=0xBF, 0x8000..=0xFFFF) => bitswap.write(value),
                 (0xC0..=0xFF, 0x8000..=0xFFFF) => bankswitch.write(value),
@@ -986,7 +989,8 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
             return Some(CartridgeType::UnlBitswap);
         }
         // Street Fighter EX Plus Alpha
-        0xDAD59B9F => {
+        // A Bug's Life
+        0xDAD59B9F | 0x014F0FCF => {
             return Some(CartridgeType::UnlCalculator);
         }
         // King of Fighters 98
