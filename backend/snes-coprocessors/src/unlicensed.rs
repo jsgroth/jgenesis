@@ -150,7 +150,7 @@ impl UnkCalculator {
                 self.value |= 0b1000;
             }
             0x06 => {
-                // Set direction (0x0F guessed from A Bug's Life)
+                // Set direction
                 self.direction = true;
                 self.cancel = false;
             }
@@ -160,7 +160,8 @@ impl UnkCalculator {
                 self.cancel = false;
             }
             0x08 => {
-                // Do not apply operation to value (until the next change happens).
+                // Do not apply operation to value (until the next change to the
+                // operation/direction happens).
                 // NOTE: guessed from A Bug's Life's code
                 self.cancel = true;
             }
