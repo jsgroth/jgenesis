@@ -101,7 +101,7 @@ impl UnkCalculator {
             CalculatorOp::Arithmetic => {
                 if self.direction {
                     // decrement
-                    self.value - 1
+                    self.value.wrapping_sub(1)
                 } else {
                     // increment
                     self.value + 1
