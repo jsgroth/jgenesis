@@ -557,7 +557,9 @@ impl Cartridge {
             }
             Self::UnlConstant(rom, bytes) => {
                 return match (bank, offset) {
-                    (0x80..=0xBF, 0x8000..=0xFFFF) => Some(bytes[(offset as usize) & 3]),
+                    (0x00..=0x3F, 0x6000..=0x7FFF) | (0x80..=0xBF, 0x8000..=0xFFFF) => {
+                        Some(bytes[(offset as usize) & 3])
+                    }
                     _ => match lorom_map_address(address, rom.len() as u32, 0) {
                         CartridgeAddress::Rom(rom_addr) => Some(rom[rom_addr as usize]),
                         _ => None,
@@ -1028,27 +1030,30 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
     // TODO: More research is needed. Current documentations are pretty lacking and there seems to
     // be some unlicensed SNES games with completely unknown mappers (such as Hercules)
     match checksum {
-        // Aladdin 2000
-        // Pokemon Stadium
-        // Pocket Monsters
-        0x752A25D3 | 0xC675B93A | 0xAE6B73F0 => {
+        // - Aladdin 2000
+        // - Pokemon Stadium
+        // - Pocket Monsters
+        // - X-Men vs. Street Fighter
+        0x752A25D3 | 0xC675B93A | 0xAE6B73F0 | 0x40242231 => {
             return Some(CartridgeType::UnlBitswap);
         }
-        // Street Fighter EX Plus Alpha
-        // A Bug's Life
-        // Tekken 2
+        // - Street Fighter EX Plus Alpha
+        // - A Bug's Life
+        // - Tekken 2
         0xDAD59B9F | 0x014F0FCF | 0x424588AA => {
             return Some(CartridgeType::UnlCalculator);
         }
-        // King of Fighters 98
-        // King of Fighters 2000 (TODO: CRC is wrong because of ROM truncation from whoever is calling
+        // - King of Fighters 98
+        // - King of Fighters 2000 (TODO: CRC is wrong because of ROM truncation from whoever is calling
         // check_for_lorom_coprocessor, pls check.)
         0x6C303FC9 | 0xA7813943 => {
             return Some(CartridgeType::UnlBSBank);
         }
-        // Dragon Ball Z - Final Bout
-        // Soul Blade
-        0x5BBA4EB3 | 0xC97D1D7B => {
+        // - Dragon Ball Z - Final Bout (only compares the first 2 bytes, and has a series of 3 masks
+        // and compares)
+        // - Soul Blade
+        // - Hercules
+        0x5BBA4EB3 | 0xC97D1D7B | 0x45874D3D => {
             return Some(CartridgeType::UnlConstant([0x55, 0x0F, 0xAA, 0xF0]));
         }
         _ => (),
