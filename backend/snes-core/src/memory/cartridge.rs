@@ -77,19 +77,6 @@ impl Display for CartridgeType {
     }
 }
 
-impl CartridgeType {
-    pub fn is_lorom(&self) -> bool {
-        matches!(
-            self,
-            Self::LoRom
-                | Self::UnlBSBank
-                | Self::UnlBitswap
-                | Self::UnlConstant(..)
-                | Self::UnlCalculator
-        )
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DspVariant {
     Dsp1,
@@ -254,19 +241,10 @@ impl Cartridge {
             return Err(SnesLoadError::RomTooSmall { size: rom.len() });
         }
 
-        let cartridge_type = guess_cartridge_type(&rom).unwrap_or_else(|| {
-            log::error!("Unable to confidently determine ROM type; defaulting to LoROM");
-            CartridgeType::LoRom
-        });
-
-        if cartridge_type != CartridgeType::Spc7110 {
-            jgenesis_common::rom::mirror_to_next_power_of_two(&mut rom);
-            log::debug!("ROM length after mirroring is {} bytes", rom.len());
-
-            debug_assert_eq!(rom.len().count_ones(), 1);
-        }
-
-        if cartridge_type.is_lorom() && rom.len().is_multiple_of(0x10000) {
+        // For certain ROM dumps (specifically the unlicensed No-Intro SNES ROMs), they tend to
+        // have duplicated banks.
+        // TODO: This needs more testing.
+        if rom.len().is_multiple_of(0x10000) {
             let mut repeated_banks = true;
 
             // Check if the 32K banks are repeated
@@ -279,7 +257,7 @@ impl Cartridge {
             }
 
             if repeated_banks {
-                log::info!("LoROM file is interleaved, Deinterleaving.");
+                log::info!("ROM file is interleaved, Deinterleaving.");
 
                 let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
 
@@ -289,6 +267,19 @@ impl Cartridge {
                 rom = bytes;
             }
         }
+
+        let cartridge_type = guess_cartridge_type(&rom).unwrap_or_else(|| {
+            log::error!("Unable to confidently determine ROM type; defaulting to LoROM");
+            CartridgeType::LoRom
+        });
+
+        if cartridge_type != CartridgeType::Spc7110 {
+            jgenesis_common::rom::mirror_to_next_power_of_two(&mut rom);
+            log::debug!("ROM length after mirroring is {} bytes", rom.len());
+
+            debug_assert_eq!(rom.len().count_ones(), 1);
+        }
+
         let rom = rom.into_boxed_slice();
 
         let rom_header_addr = match cartridge_type {
