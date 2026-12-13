@@ -266,11 +266,11 @@ impl Cartridge {
             debug_assert_eq!(rom.len().count_ones(), 1);
         }
 
-        if cartridge_type.is_lorom() && rom.len() == 0x80 * 0x10000 {
+        if cartridge_type.is_lorom() && rom.len().is_multiple_of(0x10000) {
             let mut repeated_banks = true;
 
             // Check if the 32K banks are repeated
-            for bank in 0..0x80 {
+            for bank in 0..rom.len() / 0x10000 {
                 if rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]
                     != rom[(bank * 0x10000) + 0x8000..(bank * 0x10000) + 0x10000]
                 {
@@ -279,12 +279,11 @@ impl Cartridge {
             }
 
             if repeated_banks {
-                // Deinterleave them into a 2MB array
                 log::info!("LoROM file is interleaved, Deinterleaving.");
 
-                let mut bytes = Vec::with_capacity(4 * 1024 * 1024);
+                let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
 
-                for bank in 0..0x80 {
+                for bank in 0..rom.len() / 0x10000 {
                     bytes.extend_from_slice(&rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]);
                 }
                 rom = bytes;
