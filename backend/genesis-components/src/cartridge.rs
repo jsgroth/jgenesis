@@ -323,7 +323,7 @@ impl UnlGamtecRegMapper {
         if address > 0x6FFFFF {
             log::debug!("ROM changed page. (value: {:02X})", value as u8);
 
-            self.page = NonZeroU8::new(value as u8);
+            self.page = NonZeroU8::new((value & 0x3F) as u8);
         }
 
         if address & 0xF00000 == 0x600000 {
