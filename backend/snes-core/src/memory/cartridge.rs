@@ -52,7 +52,7 @@ enum CartridgeType {
     Spc7110,
     SuperFx,
     UnlBitswap,
-    UnlConstant,
+    UnlConstant([u8; 4]),
     UnlCalculator,
     UnlBSBank,
 }
@@ -70,7 +70,7 @@ impl Display for CartridgeType {
             Self::Spc7110 => write!(f, "SPC7110"),
             Self::SuperFx => write!(f, "Super FX"),
             Self::UnlBitswap => write!(f, "Unlicensed (bitswap)"),
-            Self::UnlConstant => write!(f, "Unlicensed (constant values)"),
+            Self::UnlConstant(..) => write!(f, "Unlicensed (constant values)"),
             Self::UnlCalculator => write!(f, "Unlicensed (4-bit ALU/shifter)"),
             Self::UnlBSBank => write!(f, "Unlicensed (bitswap + bank switcher)"),
         }
@@ -84,7 +84,7 @@ impl CartridgeType {
             Self::LoRom
                 | Self::UnlBSBank
                 | Self::UnlBitswap
-                | Self::UnlConstant
+                | Self::UnlConstant(..)
                 | Self::UnlCalculator
         )
     }
@@ -299,7 +299,7 @@ impl Cartridge {
             | CartridgeType::Sdd1
             | CartridgeType::SuperFx
             | CartridgeType::UnlBitswap
-            | CartridgeType::UnlConstant
+            | CartridgeType::UnlConstant(..)
             | CartridgeType::UnlCalculator
             | CartridgeType::UnlBSBank => LOROM_HEADER_ADDR,
             CartridgeType::HiRom | CartridgeType::Spc7110 => HIROM_HEADER_ADDR,
@@ -449,7 +449,7 @@ impl Cartridge {
                 bitswap: unlicensed::UnkBitswap::new(),
                 bankswitch: unlicensed::UnkBankswitch::new(),
             },
-            _ => todo!("implement the rest"),
+            CartridgeType::UnlConstant(bytes) => Self::UnlConstant(Rom(rom), bytes),
         };
 
         Ok((cartridge, timing_mode))
@@ -555,7 +555,15 @@ impl Cartridge {
                     },
                 };
             }
-            _ => todo!("implement the rest"),
+            Self::UnlConstant(rom, bytes) => {
+                return match (bank, offset) {
+                    (0x80..=0xBF, 0x8000..=0xFFFF) => Some(bytes[(offset as usize) & 3]),
+                    _ => match lorom_map_address(address, rom.len() as u32, 0) {
+                        CartridgeAddress::Rom(rom_addr) => Some(rom[rom_addr as usize]),
+                        _ => None,
+                    },
+                };
+            }
         };
 
         match mapped_address {
@@ -665,12 +673,12 @@ impl Cartridge {
                 }
                 _ => (),
             },
-            Self::UnlBSBank { rom: _, bitswap, bankswitch } => match (bank, offset) {
+            Self::UnlBSBank { bitswap, bankswitch, .. } => match (bank, offset) {
                 (0x88..=0xBF, 0x8000..=0xFFFF) => bitswap.write(value),
                 (0xC0..=0xFF, 0x8000..=0xFFFF) => bankswitch.write(value),
                 _ => (),
             },
-            _ => todo!("implement the rest"),
+            Self::UnlConstant(..) => {}
         }
     }
 
@@ -1037,6 +1045,11 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
         // check_for_lorom_coprocessor, pls check.)
         0x6C303FC9 | 0xA7813943 => {
             return Some(CartridgeType::UnlBSBank);
+        }
+        // Dragon Ball Z - Final Bout
+        // Soul Blade
+        0x5BBA4EB3 | 0xC97D1D7B => {
+            return Some(CartridgeType::UnlConstant([0x55, 0x0F, 0xAA, 0xF0]));
         }
         _ => (),
     }
