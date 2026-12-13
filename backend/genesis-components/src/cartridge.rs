@@ -347,7 +347,7 @@ enum Mapper {
     Svp(Box<Svp>),
     // TODO this mapper is probably not implemented correctly - seems to have ROM banking
     UnlRockmanX3,
-    // constant bytes mapped over $400000-$4000006
+    // constant bytes mapped over $400000-$400006
     UnlGamtec([u8; 4]),
     // register-based mapper over $600000-$600005
     UnlGamtecReg(UnlGamtecRegMapper),
