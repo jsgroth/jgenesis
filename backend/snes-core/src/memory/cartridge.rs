@@ -987,7 +987,6 @@ fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeTyp
         }
     }
 
-    log::info!("Checksum: {checksum:02X}");
     // Check for unlicensed mappers. This check is at the very beginning because unlicensed ROMs
     // usually have malformed headers.
     //
