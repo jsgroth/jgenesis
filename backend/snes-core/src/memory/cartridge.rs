@@ -1069,35 +1069,31 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
 fn detect_and_fix_overdump(rom: &mut Vec<u8>) {
     // For certain ROM dumps (specifically some of the unlicensed No-Intro SNES ROMs), they tend to
     // have duplicated banks.
-    // TODO: This needs more testing.
-    if rom.len().is_multiple_of(0x10000) {
-        let mut repeated_banks = true;
-
-        // Check if the 32K banks are repeated
-        for bank in 0..rom.len() / 0x10000 {
-            if rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]
-                != rom[(bank * 0x10000) + 0x8000..(bank * 0x10000) + 0x10000]
-            {
-                repeated_banks = false;
-            }
+    if rom.len() <= 0x400000 || !rom.len().is_multiple_of(0x10000) {
+        return;
+    }
+    // Check if the 32K banks are repeated
+    for bank in 0..rom.len() / 0x10000 {
+        if rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]
+            != rom[(bank * 0x10000) + 0x8000..(bank * 0x10000) + 0x10000]
+        {
+            return;
         }
+    }
 
-        if repeated_banks {
-            log::info!("ROM file is interleaved, Deinterleaving.");
+    log::info!("ROM file is overdumped, Fixing.");
 
-            let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
+    let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
 
-            for bank in 0..rom.len() / 0x10000 {
-                bytes.extend_from_slice(&rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]);
-            }
+    for bank in 0..rom.len() / 0x10000 {
+        bytes.extend_from_slice(&rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]);
+    }
 
-            // Check if the ROM repeats
-            if bytes[..bytes.len() / 2] == bytes[bytes.len() / 2..] {
-                *rom = bytes[..bytes.len() / 2].to_vec();
-            } else {
-                *rom = bytes;
-            }
-        }
+    // Check if the ROM repeats
+    if bytes[..bytes.len() / 2] == bytes[bytes.len() / 2..] {
+        *rom = bytes[..bytes.len() / 2].to_vec();
+    } else {
+        *rom = bytes;
     }
 }
 
