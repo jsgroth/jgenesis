@@ -1,7 +1,7 @@
 //! Unlicensed/bootleg coprocessors, mostly used for copy protection.
 //!
 //! Information used for implementation: <https://www.problemkaputt.de/fullsnes.htm#snescartunlicensedvariants>
-//! Used by SNES games published by DVS Electronics (such as: Street Fighter EX Plus Alpha, King of
+//! Used by some unlicensed/bootleg SNES games (such as: Street Fighter EX Plus Alpha, King of
 //! Fighters 98, etc.)
 
 use bincode::{Decode, Encode};
