@@ -79,7 +79,14 @@ impl Display for CartridgeType {
 
 impl CartridgeType {
     pub fn is_lorom(&self) -> bool {
-        matches!(self, Self::LoRom | Self::UnlBSBank | Self::UnlBitswap | Self::UnlConstant)
+        matches!(
+            self,
+            Self::LoRom
+                | Self::UnlBSBank
+                | Self::UnlBitswap
+                | Self::UnlConstant
+                | Self::UnlCalculator
+        )
     }
 }
 
@@ -1015,12 +1022,15 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
     // be some unlicensed SNES games with completely unknown mappers (such as Hercules)
     match checksum {
         // Aladdin 2000
-        0x752A25D3 => {
+        // Pokemon Stadium
+        // Pocket Monsters
+        0x752A25D3 | 0xC675B93A | 0xAE6B73F0 => {
             return Some(CartridgeType::UnlBitswap);
         }
         // Street Fighter EX Plus Alpha
         // A Bug's Life
-        0xDAD59B9F | 0x014F0FCF => {
+        // Tekken 2
+        0xDAD59B9F | 0x014F0FCF | 0x424588AA => {
             return Some(CartridgeType::UnlCalculator);
         }
         // King of Fighters 98
