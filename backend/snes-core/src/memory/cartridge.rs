@@ -77,6 +77,12 @@ impl Display for CartridgeType {
     }
 }
 
+impl CartridgeType {
+    pub fn is_lorom(&self) -> bool {
+        matches!(self, Self::LoRom | Self::UnlBSBank | Self::UnlBitswap | Self::UnlConstant)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DspVariant {
     Dsp1,
@@ -253,6 +259,30 @@ impl Cartridge {
             debug_assert_eq!(rom.len().count_ones(), 1);
         }
 
+        if cartridge_type.is_lorom() && rom.len() == 0x80 * 0x10000 {
+            let mut repeated_banks = true;
+
+            // Check if the 32K banks are repeated
+            for bank in 0..0x80 {
+                if rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]
+                    != rom[(bank * 0x10000) + 0x8000..(bank * 0x10000) + 0x10000]
+                {
+                    repeated_banks = false;
+                }
+            }
+
+            if repeated_banks {
+                // Deinterleave them into a 2MB array
+                log::info!("LoROM file is interleaved, Deinterleaving.");
+
+                let mut bytes = Vec::with_capacity(4 * 1024 * 1024);
+
+                for bank in 0..0x80 {
+                    bytes.extend_from_slice(&rom[(bank * 0x10000)..(bank * 0x10000) + 0x8000]);
+                }
+                rom = bytes;
+            }
+        }
         let rom = rom.into_boxed_slice();
 
         let rom_header_addr = match cartridge_type {
