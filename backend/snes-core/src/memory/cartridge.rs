@@ -1034,7 +1034,8 @@ fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
         // - Pokemon Stadium
         // - Pocket Monsters
         // - X-Men vs. Street Fighter
-        0x752A25D3 | 0xC675B93A | 0xAE6B73F0 | 0x40242231 => {
+        // - Digimon Adventure
+        0x752A25D3 | 0xC675B93A | 0xAE6B73F0 | 0x40242231 | 0x4F660972 => {
             return Some(CartridgeType::UnlBitswap);
         }
         // - Street Fighter EX Plus Alpha
