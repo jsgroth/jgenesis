@@ -243,7 +243,10 @@ impl Cartridge {
             return Err(SnesLoadError::RomTooSmall { size: rom.len() });
         }
 
-        let cartridge_type = guess_cartridge_type(&rom).unwrap_or_else(|| {
+        let rom_checksum = CRC.checksum(&rom);
+        log::info!("ROM CRC32: {rom_checksum:08X}");
+
+        let cartridge_type = guess_cartridge_type(&rom, rom_checksum).unwrap_or_else(|| {
             log::error!("Unable to confidently determine ROM type; defaulting to LoROM");
             CartridgeType::LoRom
         });
@@ -275,7 +278,7 @@ impl Cartridge {
         // Determine NTSC/PAL
         let region_byte = rom[rom_header_addr + 0x19];
         let timing_mode =
-            forced_timing_mode.unwrap_or_else(|| region_to_timing_mode(region_byte, &rom));
+            forced_timing_mode.unwrap_or_else(|| region_to_timing_mode(region_byte, rom_checksum));
 
         // $FFD8 contains SRAM size as a kilobytes power of 2
         let sram_header_byte = rom[rom_header_addr | 0x0018];
@@ -309,7 +312,7 @@ impl Cartridge {
         log::info!("Using mapper {cartridge_type} with SRAM size {sram_len}");
 
         if is_st01x {
-            let st01x_variant = guess_st01x_variant(&rom);
+            let st01x_variant = guess_st01x_variant(rom_checksum);
 
             log::info!("Detected {st01x_variant} coprocessor");
 
@@ -341,9 +344,6 @@ impl Cartridge {
 
             return Ok((Self::St018 { rom: Rom(rom), sram, st018 }, timing_mode));
         }
-
-        let rom_checksum = CRC.checksum(&rom);
-        log::info!("ROM CRC32: {rom_checksum:08X}");
 
         // Check for DSP-1/2/3/4 coprocessor (identified by chipset $03-$05, can be LoROM or HiROM)
         let force_dsp1 = should_force_dsp1(rom_checksum);
@@ -874,10 +874,10 @@ fn new_exhirom_cartridge<S: SaveWriter>(
     Cartridge::ExHiRom { rom: Rom(rom), sram: initial_sram, srtc }
 }
 
-fn region_to_timing_mode(region_byte: u8, rom: &[u8]) -> TimingMode {
+fn region_to_timing_mode(region_byte: u8, rom_checksum: u32) -> TimingMode {
     // Games with invalid region bytes that require PAL timings
     const FORCE_PAL_CHECKSUMS: &[u32] = &[
-        0x39E5E4A3, // Tintin in Tibet (Europe) (En,Es,Sv)
+        0xCAED3FE4, // Tintin in Tibet (Europe) (En,Es,Sv)
         0x9F279963, // Total Football (Europe) (Proto)
     ];
 
@@ -887,8 +887,7 @@ fn region_to_timing_mode(region_byte: u8, rom: &[u8]) -> TimingMode {
         // various European and Asian countries (other than Japan/Korea) + Australia
         0x02..=0x0C | 0x11 => TimingMode::Pal,
         _ => {
-            let checksum = CRC.checksum(rom);
-            if FORCE_PAL_CHECKSUMS.contains(&checksum) {
+            if FORCE_PAL_CHECKSUMS.contains(&rom_checksum) {
                 TimingMode::Pal
             } else {
                 log::warn!(
@@ -900,7 +899,7 @@ fn region_to_timing_mode(region_byte: u8, rom: &[u8]) -> TimingMode {
     }
 }
 
-fn guess_cartridge_type(rom: &[u8]) -> Option<CartridgeType> {
+fn guess_cartridge_type(rom: &[u8], checksum: u32) -> Option<CartridgeType> {
     if rom.len() < 0x8000 {
         log::error!("ROM is too small; all ROMs should be at least 32KB, was {} bytes", rom.len());
         return None;
@@ -909,7 +908,7 @@ fn guess_cartridge_type(rom: &[u8]) -> Option<CartridgeType> {
     if rom.len() < 0x10000 {
         // Any ROM less than 64KB must be LoROM; HiROM <64KB wouldn't have anywhere to store
         // the 65816 interrupt vectors
-        if let Some(coprocessor) = check_for_lorom_coprocessor(rom) {
+        if let Some(coprocessor) = check_for_lorom_coprocessor(rom, checksum) {
             return Some(coprocessor);
         }
 
@@ -954,7 +953,7 @@ fn guess_cartridge_type(rom: &[u8]) -> Option<CartridgeType> {
 
     // Check for any coprocessors that put the header in the LoROM header location
     if lorom_points >= hirom_points
-        && let Some(coprocessor) = check_for_lorom_coprocessor(rom)
+        && let Some(coprocessor) = check_for_lorom_coprocessor(rom, checksum)
     {
         return Some(coprocessor);
     }
@@ -977,12 +976,11 @@ fn guess_cartridge_type(rom: &[u8]) -> Option<CartridgeType> {
     }
 }
 
-fn check_for_lorom_coprocessor(rom: &[u8]) -> Option<CartridgeType> {
+fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeType> {
     const FORCE_COPROCESSOR_CHECKSUMS: &[(u32, CartridgeType)] = &[
         (0x239D2862, CartridgeType::Sa1), // SA1 Demonstration Program (Unknown) (Tech Demo)
     ];
 
-    let checksum = CRC.checksum(rom);
     for &(other_checksum, cartridge_type) in FORCE_COPROCESSOR_CHECKSUMS {
         if checksum == other_checksum {
             return Some(cartridge_type);
@@ -1114,11 +1112,9 @@ fn guess_dsp_variant(checksum: u32) -> DspVariant {
     }
 }
 
-fn guess_st01x_variant(rom: &[u8]) -> St01xVariant {
-    let checksum = CRC.checksum(rom);
-
+fn guess_st01x_variant(rom_checksum: u32) -> St01xVariant {
     // Hayazashi Nidan Morita Shougi (J)
-    if checksum == 0x81E822AD { St01xVariant::St011 } else { St01xVariant::St010 }
+    if rom_checksum == 0x81E822AD { St01xVariant::St011 } else { St01xVariant::St010 }
 }
 
 const CLC_OPCODE: u8 = 0x18;
