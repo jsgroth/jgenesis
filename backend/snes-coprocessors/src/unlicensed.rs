@@ -168,7 +168,7 @@ impl UnkCalculator {
             0x0F => {
                 // Apply operation to the value and store it.
                 // NOTE: guessed from A Bug's Life's code
-                self.value = self.process_result()
+                self.value = self.process_result();
             }
             _ => {
                 log::warn!("Unknown command sent to the mapper: [{address:02X}]");
