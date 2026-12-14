@@ -999,7 +999,10 @@ fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeTyp
         // - X-Men vs. Street Fighter
         // - Digimon Adventure
         // - Pokemon Gold & Silver
-        0x752A25D3 | 0xF863C642 | 0x892C6765 | 0x40242231 | 0x4F660972 | 0x7C0B798D => {
+        // - Soul Edge vs Samurai
+        // - Squirrel
+        0x752A25D3 | 0xF863C642 | 0x892C6765 | 0x40242231 | 0x4F660972 | 0x7C0B798D
+        | 0x5E4ADA04 | 0xBAD1D9B8 => {
             return Some(CartridgeType::UnlBitswap);
         }
         // - Street Fighter EX Plus Alpha
