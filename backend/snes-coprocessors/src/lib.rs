@@ -7,4 +7,5 @@ pub mod spc7110;
 pub mod srtc;
 pub mod st018;
 pub mod superfx;
+pub mod unlicensed;
 pub mod upd77c25;
