@@ -631,7 +631,7 @@ impl Cartridge {
                 _ => {}
             },
             Self::UnlBitswap(_rom, chip) => {
-                if let (0x88..=0xFF, 0x8000..=0xFFFF) = (bank, offset) {
+                if let (0x80..=0xFF, 0x8000..=0xFFFF) = (bank, offset) {
                     chip.write(value);
                 }
             }
@@ -642,7 +642,7 @@ impl Cartridge {
                 _ => (),
             },
             Self::UnlBSBank { bitswap, bankswitch, .. } => match (bank, offset) {
-                (0x88..=0xBF, 0x8000..=0xFFFF) => bitswap.write(value),
+                (0x80..=0xBF, 0x8000..=0xFFFF) => bitswap.write(value),
                 (0xC0..=0xFF, 0x8000..=0xFFFF) => bankswitch.write(value),
                 _ => (),
             },
@@ -998,7 +998,8 @@ fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeTyp
         // - Pocket Monsters
         // - X-Men vs. Street Fighter
         // - Digimon Adventure
-        0x752A25D3 | 0xF863C642 | 0x892C6765 | 0x40242231 | 0x4F660972 => {
+        // - Pokemon Gold & Silver
+        0x752A25D3 | 0xF863C642 | 0x892C6765 | 0x40242231 | 0x4F660972 | 0x7C0B798D => {
             return Some(CartridgeType::UnlBitswap);
         }
         // - Street Fighter EX Plus Alpha
@@ -1008,8 +1009,7 @@ fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeTyp
             return Some(CartridgeType::UnlCalculator);
         }
         // - King of Fighters 98
-        // - King of Fighters 2000 (TODO: CRC is wrong because of ROM truncation from whoever is calling
-        // check_for_lorom_coprocessor, pls check.)
+        // - King of Fighters 2000
         0x6C303FC9 | 0xA7813943 => {
             return Some(CartridgeType::UnlBSBank);
         }
