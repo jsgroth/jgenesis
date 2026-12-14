@@ -40,6 +40,12 @@ impl UnkBitswap {
     }
 }
 
+impl Default for UnkBitswap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Unknown bank-switching chip, usually used in combination with the bitswapping chip.
 /// TODO: This chip is undocumented and has only been reverse engineered from the ROM. (meaning
 /// just guesswork here)
@@ -60,6 +66,12 @@ impl UnkBankswitch {
 
     pub fn translate_bank(&mut self, bank: u8) -> u8 {
         bank.wrapping_add(self.page)
+    }
+}
+
+impl Default for UnkBankswitch {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -186,5 +198,11 @@ impl UnkCalculator {
 
     pub fn read(&mut self, address: u16) -> Option<u8> {
         Some(self.process(address))
+    }
+}
+
+impl Default for UnkCalculator {
+    fn default() -> Self {
+        Self::new()
     }
 }
