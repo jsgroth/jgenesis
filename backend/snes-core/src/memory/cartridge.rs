@@ -275,10 +275,25 @@ impl Cartridge {
             CartridgeType::ExHiRom => EXHIROM_HEADER_ADDR,
         };
 
+        // Unlicensed games containing these mappers tend to have malformed/non-existent
+        // headers, so we shouldn't be assuming anything off them.
+        let is_unlicensed = matches!(
+            cartridge_type,
+            CartridgeType::UnlBitswap
+                | CartridgeType::UnlConstant(..)
+                | CartridgeType::UnlCalculator
+                | CartridgeType::UnlBSBank
+        );
+
         // Determine NTSC/PAL
         let region_byte = rom[rom_header_addr + 0x19];
-        let timing_mode =
-            forced_timing_mode.unwrap_or_else(|| region_to_timing_mode(region_byte, rom_checksum));
+        let timing_mode = forced_timing_mode.unwrap_or_else(|| {
+            if is_unlicensed {
+                TimingMode::Ntsc
+            } else {
+                region_to_timing_mode(region_byte, rom_checksum)
+            }
+        });
 
         // $FFD8 contains SRAM size as a kilobytes power of 2
         let sram_header_byte = rom[rom_header_addr | 0x0018];
@@ -293,7 +308,7 @@ impl Cartridge {
             upd77c25::ST01X_RAM_LEN_BYTES
         } else if cartridge_type == CartridgeType::SuperFx {
             superfx::guess_ram_len(&rom)
-        } else if sram_header_byte == 0 {
+        } else if is_unlicensed || sram_header_byte == 0 {
             0
         } else if sram_header_byte > 21 {
             log::warn!(
