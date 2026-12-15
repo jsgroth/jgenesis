@@ -72,7 +72,7 @@ pub const REMOVE_SPRITE_LIMITS: HelpText = HelpText {
 };
 
 pub const ENABLED_PSG_CHANNELS: HelpText = HelpText {
-    heading: "Enabled YM2612 Channels",
+    heading: "Enabled PSG Channels",
     text: &["Enable or disable individual PSG audio channels."],
 };
 
