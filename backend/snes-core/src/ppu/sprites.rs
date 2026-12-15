@@ -425,7 +425,7 @@ impl Ppu {
                 tiles_fetched += 1;
             }
 
-            if tile_idx == num_sprite_tiles {
+            if tile_idx >= num_sprite_tiles {
                 if oam_buffer_idx == 0 {
                     // Fetched all sprite tiles
                     return SpriteState::Idle { oam_idx: self.sprites.last_fetched_oam_idx };
