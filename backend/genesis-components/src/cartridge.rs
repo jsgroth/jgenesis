@@ -488,8 +488,30 @@ impl GenesisRegionExt for GenesisRegion {
             0x0F51DD6A, // Chaekopon by Limp Ninja
         ];
 
+        // Unlicensed Taiwanese games with no header.
+        const DEFAULT_NTSC_CHECKSUMS: &[u32] = &[
+            0x095B9A15, // Ya Se Chuan Shuo
+            0x188DA9F0, // Rockman X3 (original)
+            0xF26F88D1, // Soul Blade
+            0x4820A161, // Super Bubble Bobble
+            0xC37E6858, // Chaoji Poker
+            0xDECDF740, // Huan Le Tao Qi Shu - Smart Mouse
+            0xF75519DC, // Top Fighter 2000 MK VIII
+            0xB11BD611, // Soul Edge VS Samurai Spirits
+            0x796882B8, // Mulan
+            0x30F7031F, // Pocket Monsters II
+            0x413DFEE2, // Super King Kong 99
+            0x8E7D9177, // Super Donkey Kong 99
+            0xE5785D45, // Gunfight 3-in-1
+            0xFE187C5D, // Pokemon Stadium
+        ];
+
         if DEFAULT_EUROPE_CHECKSUMS.contains(&CRC.checksum(rom)) {
             return Some(GenesisRegion::Pal);
+        }
+
+        if DEFAULT_NTSC_CHECKSUMS.contains(&CRC.checksum(rom)) {
+            return Some(GenesisRegion::NtscJp);
         }
 
         // $100 contains the system name
