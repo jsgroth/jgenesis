@@ -206,3 +206,36 @@ impl Default for UnkCalculator {
         Self::new()
     }
 }
+
+/// Mapper chip used by the unlicensed Korean multicart, Super 20 in 1 Collection.
+#[derive(Debug, Clone, Encode, Decode, PartialClone)]
+pub struct Super20 {
+    base_bank: u8,
+}
+
+impl Super20 {
+    #[must_use]
+    pub fn new() -> Super20 {
+        Super20 { base_bank: 0 }
+    }
+
+    pub fn write(&mut self, value: u8) {
+        log::debug!("bank written: {value:02X}");
+        self.base_bank = value & 0xDF;
+    }
+
+    #[must_use]
+    pub fn translate_addr(&self, address: u32) -> u32 {
+        // Check if single chunk mode is on. (wraps around the same 32KB bank)
+        let single_chunk = (self.base_bank & 0b1100_0000) == 0b1000_0000;
+        let bank = if single_chunk { 0 } else { address >> 16 };
+
+        (((u32::from(self.base_bank) & 0x1F) + bank) << 16) + (address & 0xFFFF)
+    }
+}
+
+impl Default for Super20 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
