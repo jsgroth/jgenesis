@@ -342,7 +342,9 @@ pub fn parse_disc_region(disc: &mut CdRom) -> SegaCdLoadResult<GenesisRegion> {
     disc.read_sector(1, CdTime::SECTOR_0_START, &mut rom_header)?;
 
     // Sega CD ROM header starts at $010 because the first 16 bytes are sync + CD-ROM data track header
-    let region = GenesisRegion::from_rom(&rom_header[0x010..]).unwrap_or_else(|| {
+    // Passed checksum value doesn't matter, checksum is only used for identifying cartridge-based
+    // games because it's too unreliable for disc-based games
+    let region = GenesisRegion::from_rom(&rom_header[0x010..], 0).unwrap_or_else(|| {
         log::warn!("Unable to determine region from disc header; defaulting to US");
         GenesisRegion::NtscUs
     });

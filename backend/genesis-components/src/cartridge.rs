@@ -468,11 +468,11 @@ impl Mapper {
 
 pub trait GenesisRegionExt: Sized + Copy {
     #[must_use]
-    fn from_rom(rom: &[u8]) -> Option<Self>;
+    fn from_rom(rom: &[u8], checksum: u32) -> Option<Self>;
 }
 
 impl GenesisRegionExt for GenesisRegion {
-    fn from_rom(rom: &[u8]) -> Option<Self> {
+    fn from_rom(rom: &[u8], checksum: u32) -> Option<Self> {
         // European games with incorrect region headers that indicate US or JP support
         const DEFAULT_EUROPE_CHECKSUMS: &[u32] = &[
             0x28165BD1, // Alisia Dragoon (Europe)
@@ -506,11 +506,11 @@ impl GenesisRegionExt for GenesisRegion {
             0xFE187C5D, // Pokemon Stadium
         ];
 
-        if DEFAULT_EUROPE_CHECKSUMS.contains(&CRC.checksum(rom)) {
+        if DEFAULT_EUROPE_CHECKSUMS.contains(&checksum) {
             return Some(GenesisRegion::Pal);
         }
 
-        if DEFAULT_NTSC_CHECKSUMS.contains(&CRC.checksum(rom)) {
+        if DEFAULT_NTSC_CHECKSUMS.contains(&checksum) {
             return Some(GenesisRegion::NtscJp);
         }
 
@@ -606,13 +606,12 @@ impl Cartridge {
         forced_region: Option<GenesisRegion>,
         cheat_codes: &[(u32, u16)],
     ) -> Self {
-        // Take checksum before potentially byteswapping the ROM
+        let mut rom_bytes = ensure_rom_in_expected_format(rom_bytes);
+
         let checksum = CRC.checksum(&rom_bytes);
         log::info!("ROM CRC32: {checksum:08X}");
 
-        let mut rom_bytes = ensure_rom_in_expected_format(rom_bytes);
-
-        let region = GenesisRegion::from_rom(&rom_bytes).unwrap_or_else(|| {
+        let region = GenesisRegion::from_rom(&rom_bytes, checksum).unwrap_or_else(|| {
             log::warn!("Unable to determine cartridge region from ROM header; using NTSC US");
             GenesisRegion::NtscUs
         });
