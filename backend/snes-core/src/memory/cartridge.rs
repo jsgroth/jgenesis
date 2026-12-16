@@ -55,6 +55,7 @@ enum CartridgeType {
     UnlConstant([u8; 4]),
     UnlCalculator,
     UnlBSBank,
+    UnlSuper20,
 }
 
 impl Display for CartridgeType {
@@ -73,6 +74,7 @@ impl Display for CartridgeType {
             Self::UnlConstant(..) => write!(f, "Unlicensed (constant values)"),
             Self::UnlCalculator => write!(f, "Unlicensed (4-bit ALU/shifter)"),
             Self::UnlBSBank => write!(f, "Unlicensed (bitswap + bank switcher)"),
+            Self::UnlSuper20 => write!(f, "Unlicensed (Super 20 Hap)"),
         }
     }
 }
@@ -221,6 +223,10 @@ pub enum Cartridge {
         bitswap: unlicensed::UnkBitswap,
         bankswitch: unlicensed::UnkBankswitch,
     },
+    UnlSuper20 {
+        rom: Rom,
+        mapper: unlicensed::Super20,
+    },
 }
 
 impl Cartridge {
@@ -270,7 +276,8 @@ impl Cartridge {
             | CartridgeType::UnlBitswap
             | CartridgeType::UnlConstant(..)
             | CartridgeType::UnlCalculator
-            | CartridgeType::UnlBSBank => LOROM_HEADER_ADDR,
+            | CartridgeType::UnlBSBank
+            | CartridgeType::UnlSuper20 => LOROM_HEADER_ADDR,
             CartridgeType::HiRom | CartridgeType::Spc7110 => HIROM_HEADER_ADDR,
             CartridgeType::ExHiRom => EXHIROM_HEADER_ADDR,
         };
@@ -431,6 +438,9 @@ impl Cartridge {
                 bankswitch: unlicensed::UnkBankswitch::new(),
             },
             CartridgeType::UnlConstant(bytes) => Self::UnlConstant(Rom(rom), bytes),
+            CartridgeType::UnlSuper20 => {
+                Self::UnlSuper20 { rom: Rom(rom), mapper: unlicensed::Super20::new() }
+            }
         };
 
         Ok((cartridge, timing_mode))
@@ -545,6 +555,13 @@ impl Cartridge {
                         CartridgeAddress::Rom(rom_addr) => Some(rom[rom_addr as usize]),
                         _ => None,
                     },
+                };
+            }
+            Self::UnlSuper20 { rom, mapper } => {
+                return match lorom_map_address(mapper.translate_addr(address), rom.len() as u32, 0)
+                {
+                    CartridgeAddress::Rom(rom_addr) => Some(rom[rom_addr as usize]),
+                    _ => None,
                 };
             }
         };
@@ -662,6 +679,10 @@ impl Cartridge {
                 _ => (),
             },
             Self::UnlConstant(..) => {}
+            Self::UnlSuper20 { rom, mapper } => match (bank, offset) {
+                (0x00, 0x8000..=0x8FFF) => mapper.write(value),
+                _ => (),
+            },
         }
     }
 
@@ -685,7 +706,8 @@ impl Cartridge {
             | Self::UnlBitswap(rom, ..)
             | Self::UnlConstant(rom, ..)
             | Self::UnlCalculator(rom, ..)
-            | Self::UnlBSBank { rom, .. } => mem::take(&mut rom.0).into_vec(),
+            | Self::UnlBSBank { rom, .. }
+            | Self::UnlSuper20 { rom, .. } => mem::take(&mut rom.0).into_vec(),
             Self::Cx4(cx4) => cx4.take_rom(),
             Self::Obc1(obc1) => obc1.take_rom(),
             Self::Sa1(sa1) => sa1.take_rom(),
@@ -709,7 +731,8 @@ impl Cartridge {
             | Self::UnlBitswap(rom, ..)
             | Self::UnlConstant(rom, ..)
             | Self::UnlCalculator(rom, ..)
-            | Self::UnlBSBank { rom, .. } => {
+            | Self::UnlBSBank { rom, .. }
+            | Self::UnlSuper20 { rom, .. } => {
                 *rom = Rom(other_rom.into_boxed_slice());
             }
             Self::Cx4(cx4) => {
@@ -739,7 +762,8 @@ impl Cartridge {
             | Self::UnlBitswap(..)
             | Self::UnlConstant(..)
             | Self::UnlCalculator(..)
-            | Self::UnlBSBank { .. } => false,
+            | Self::UnlBSBank { .. }
+            | Self::UnlSuper20 { .. } => false,
             Self::ExHiRom { .. }
             | Self::Obc1(..)
             | Self::Spc7110(..)
@@ -775,7 +799,8 @@ impl Cartridge {
             | Self::UnlBitswap(..)
             | Self::UnlConstant(..)
             | Self::UnlCalculator(..)
-            | Self::UnlBSBank { .. } => None,
+            | Self::UnlBSBank { .. }
+            | Self::UnlSuper20 { .. } => None,
             Self::Obc1(obc1) => Some(obc1.sram()),
             Self::Sa1(sa1) => sa1.sram(),
             Self::Sdd1(sdd1) => sdd1.sram(),
@@ -1037,6 +1062,10 @@ fn check_for_lorom_coprocessor(rom: &[u8], checksum: u32) -> Option<CartridgeTyp
         // - Hercules
         0x5BBA4EB3 | 0xC97D1D7B | 0x45874D3D => {
             return Some(CartridgeType::UnlConstant([0x55, 0x0F, 0xAA, 0xF0]));
+        }
+        // Super 20 Hap
+        0xAC19B8F4 => {
+            return Some(CartridgeType::UnlSuper20);
         }
         _ => (),
     }
