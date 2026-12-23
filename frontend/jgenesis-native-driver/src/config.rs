@@ -519,6 +519,7 @@ impl AppConfigExt for AppConfig {
             inputs: self.input.snes.clone(),
             emulator_config: SnesEmulatorConfig {
                 forced_timing_mode: self.snes.forced_timing_mode,
+                initial_ram: self.snes.initial_ram,
                 aspect_ratio: self.snes.aspect_ratio,
                 deinterlace: self.snes.deinterlace,
                 audio_interpolation: self.snes.audio_interpolation,

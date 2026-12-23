@@ -17,7 +17,7 @@ use jgenesis_common::frontend::{
     SuggestedWindowSize, TickEffect, TimingMode,
 };
 use jgenesis_proc_macros::{ConfigDisplay, FakeDecode, FakeEncode};
-use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesButton};
+use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesButton, SnesInitialRam};
 use snes_coprocessors::st018::St018LoadError;
 use std::fmt::{Debug, Display};
 use std::num::NonZeroU64;
@@ -34,6 +34,7 @@ const CRC: Crc<u32> = Crc::<u32>::new(&crc::CRC_32_ISO_HDLC);
 #[derive(Debug, Clone, Copy, Encode, Decode, ConfigDisplay)]
 pub struct SnesEmulatorConfig {
     pub forced_timing_mode: Option<TimingMode>,
+    pub initial_ram: SnesInitialRam,
     pub aspect_ratio: SnesAspectRatio,
     pub deinterlace: bool,
     pub audio_interpolation: AudioInterpolationMode,
@@ -53,6 +54,7 @@ impl Default for SnesEmulatorConfig {
     fn default() -> Self {
         Self {
             forced_timing_mode: None,
+            initial_ram: SnesInitialRam::default(),
             aspect_ratio: SnesAspectRatio::default(),
             deinterlace: true,
             audio_interpolation: AudioInterpolationMode::default(),
@@ -186,14 +188,7 @@ impl SnesEmulator {
 
         let initial_sram = save_writer.load_bytes("sav").ok();
         let sram_checksum = initial_sram.as_ref().map_or(0, |sram| CRC.checksum(sram));
-        let memory = Memory::create(
-            rom,
-            initial_sram,
-            &coprocessor_roms,
-            config.forced_timing_mode,
-            config.gsu_overclock_factor,
-            save_writer,
-        )?;
+        let memory = Memory::create(rom, initial_sram, &coprocessor_roms, &config, save_writer)?;
 
         let timing_mode =
             config.forced_timing_mode.unwrap_or_else(|| memory.cartridge_timing_mode());

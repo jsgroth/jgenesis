@@ -8,7 +8,7 @@ use jgenesis_common::frontend::TimingMode;
 use jgenesis_native_config::snes::SnesAppConfig;
 use jgenesis_proc_macros::EnumAll;
 use rfd::FileDialog;
-use snes_config::{AudioInterpolationMode, SnesAspectRatio};
+use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesInitialRam};
 use snes_core::api::SnesLoadError;
 use std::num::NonZeroU64;
 use std::path::PathBuf;
@@ -93,6 +93,29 @@ impl App {
                 .interact_rect;
             if ui.rect_contains_pointer(rect) {
                 self.state.help_text.insert(WINDOW, helptext::TIMING_MODE);
+            }
+
+            let rect = ui
+                .group(|ui| {
+                    ui.label("Initial working RAM contents");
+
+                    ui.horizontal(|ui| {
+                        ui.radio_value(
+                            &mut self.config.snes.initial_ram,
+                            SnesInitialRam::Randomized,
+                            "Randomized",
+                        );
+                        ui.radio_value(
+                            &mut self.config.snes.initial_ram,
+                            SnesInitialRam::Zeroed,
+                            "All 0s",
+                        );
+                    });
+                })
+                .response
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(WINDOW, helptext::INITIAL_RAM);
             }
 
             let rect = ui

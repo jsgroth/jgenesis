@@ -1,7 +1,7 @@
 use jgenesis_common::frontend::TimingMode;
 use jgenesis_proc_macros::deserialize_default_on_error;
 use serde::{Deserialize, Serialize};
-use snes_config::{AudioInterpolationMode, SnesAspectRatio};
+use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesInitialRam};
 use std::num::NonZeroU64;
 use std::path::PathBuf;
 
@@ -12,6 +12,7 @@ const DEFAULT_GSU_OVERCLOCK: NonZeroU64 = NonZeroU64::new(1).unwrap();
 #[serde(default)]
 pub struct SnesAppConfig {
     pub forced_timing_mode: Option<TimingMode>,
+    pub initial_ram: SnesInitialRam,
     pub aspect_ratio: SnesAspectRatio,
     pub deinterlace: bool,
     pub audio_interpolation: AudioInterpolationMode,
@@ -32,6 +33,7 @@ impl Default for SnesAppConfig {
     fn default() -> Self {
         Self {
             forced_timing_mode: None,
+            initial_ram: SnesInitialRam::default(),
             aspect_ratio: SnesAspectRatio::default(),
             deinterlace: true,
             audio_interpolation: AudioInterpolationMode::default(),

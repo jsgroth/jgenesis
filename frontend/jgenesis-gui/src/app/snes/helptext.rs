@@ -8,6 +8,14 @@ pub const TIMING_MODE: HelpText = HelpText {
     ],
 };
 
+pub const INITIAL_RAM: HelpText = HelpText {
+    heading: "Initial RAM Contents",
+    text: &[
+        "Whether to randomize SNES working RAM contents at power-on.",
+        "Some games depend on RAM being initially randomized, either to seed their random number generator or because of buggy code that reads uninitialized values. Some older homebrew depends on RAM being all 0s.",
+    ],
+};
+
 pub const SUPER_FX_OVERCLOCK: HelpText = HelpText {
     heading: "Super FX Overclocking",
     text: &[

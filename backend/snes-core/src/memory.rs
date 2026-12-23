@@ -13,6 +13,7 @@ use bincode::{Decode, Encode};
 use jgenesis_common::frontend::{SaveWriter, TimingMode};
 use jgenesis_common::num::{GetBit, U16Ext, U24Ext};
 use jgenesis_proc_macros::PartialClone;
+use snes_config::SnesInitialRam;
 use std::num::NonZeroU64;
 use std::{array, iter};
 
@@ -51,22 +52,26 @@ impl Memory {
         rom: Vec<u8>,
         initial_sram: Option<Vec<u8>>,
         coprocessor_roms: &CoprocessorRoms,
-        forced_timing_mode: Option<TimingMode>,
-        gsu_overclock_factor: NonZeroU64,
+        config: &SnesEmulatorConfig,
         save_writer: &mut S,
     ) -> SnesLoadResult<Self> {
         let (cartridge, cartridge_timing_mode) = Cartridge::create(
             rom,
             initial_sram,
             coprocessor_roms,
-            forced_timing_mode,
-            gsu_overclock_factor,
+            config.forced_timing_mode,
+            config.gsu_overclock_factor,
             save_writer,
         )?;
 
         log::info!("Cartridge has battery-backed SRAM: {}", cartridge.has_battery());
 
-        let main_ram: Vec<u8> = iter::repeat_with(rand::random).take(MAIN_RAM_LEN).collect();
+        let main_ram: Vec<u8> = match config.initial_ram {
+            SnesInitialRam::Randomized => {
+                iter::repeat_with(rand::random).take(MAIN_RAM_LEN).collect()
+            }
+            SnesInitialRam::Zeroed => vec![0; MAIN_RAM_LEN],
+        };
 
         Ok(Self {
             cartridge,

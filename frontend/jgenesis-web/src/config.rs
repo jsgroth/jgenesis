@@ -15,7 +15,7 @@ use jgenesis_renderer::config::{
 use serde::{Deserialize, Serialize};
 use smsgg_config::{GgAspectRatio, SmsAspectRatio, SmsGgButton, SmsGgInputs, SmsModel};
 use smsgg_core::SmsGgEmulatorConfig;
-use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesButton};
+use snes_config::{AudioInterpolationMode, SnesAspectRatio, SnesButton, SnesInitialRam};
 use snes_core::api::SnesEmulatorConfig;
 use snes_core::input::SnesInputs;
 use std::cell::RefCell;
@@ -198,6 +198,7 @@ impl SnesWebConfig {
     pub fn to_emulator_config(&self) -> SnesEmulatorConfig {
         SnesEmulatorConfig {
             forced_timing_mode: None,
+            initial_ram: SnesInitialRam::default(),
             aspect_ratio: self.aspect_ratio,
             deinterlace: true,
             audio_interpolation: self.audio_interpolation,
