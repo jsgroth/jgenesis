@@ -679,10 +679,11 @@ impl Cartridge {
                 _ => (),
             },
             Self::UnlConstant(..) => {}
-            Self::UnlSuper20 { rom, mapper } => match (bank, offset) {
-                (0x00, 0x8000..=0x8FFF) => mapper.write(value),
-                _ => (),
-            },
+            Self::UnlSuper20 { mapper, .. } => {
+                if bank == 0x00 && (0x8000..=0x8FFF).contains(&offset) {
+                    mapper.write(value);
+                }
+            }
         }
     }
 
