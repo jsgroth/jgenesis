@@ -80,7 +80,7 @@ pub struct Registers {
     pub iff1: bool,
     pub iff2: bool,
     pub interrupt_mode: InterruptMode,
-    pub interrupt_delay: bool,
+    pub delayed_ei: bool,
     pub last_nmi: InterruptLine,
     pub halted: bool,
 }
@@ -114,7 +114,7 @@ impl Registers {
             iff1: false,
             iff2: false,
             interrupt_mode: InterruptMode::Mode0,
-            interrupt_delay: false,
+            delayed_ei: false,
             last_nmi: InterruptLine::High,
             halted: false,
         }
@@ -363,7 +363,7 @@ impl Z80 {
             self.registers.iff1 = false;
             self.registers.iff2 = false;
             self.registers.interrupt_mode = InterruptMode::Mode0;
-            self.registers.interrupt_delay = false;
+            self.registers.delayed_ei = false;
             self.registers.last_nmi = InterruptLine::High;
             self.registers.halted = false;
             self.stalled = false;

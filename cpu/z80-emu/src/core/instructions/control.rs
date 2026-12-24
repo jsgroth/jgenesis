@@ -21,9 +21,8 @@ impl<B: BusInterface> InstructionExecutor<'_, '_, B> {
     }
 
     pub(super) fn ei(&mut self) -> u32 {
-        self.cpu.registers.iff1 = true;
-        self.cpu.registers.iff2 = true;
-        self.cpu.registers.interrupt_delay = true;
+        // Set IFF1 and IFF2 at the beginning of the next instruction, after the next interrupt check
+        self.cpu.registers.delayed_ei = true;
 
         4
     }

@@ -179,9 +179,7 @@ impl<'cpu, 'bus, B: BusInterface> InstructionExecutor<'cpu, 'bus, B> {
     }
 
     fn check_pending_interrupt(&self) -> Option<InterruptType> {
-        if self.cpu.registers.interrupt_delay {
-            None
-        } else if self.bus.nmi() == InterruptLine::Low
+        if self.bus.nmi() == InterruptLine::Low
             && self.cpu.registers.last_nmi == InterruptLine::High
         {
             Some(InterruptType::Nmi)
@@ -346,9 +344,14 @@ impl<'cpu, 'bus, B: BusInterface> InstructionExecutor<'cpu, 'bus, B> {
 
     fn execute(mut self) -> u32 {
         let interrupt_type = self.check_pending_interrupt();
-
-        self.cpu.registers.interrupt_delay = false;
         self.cpu.registers.last_nmi = self.bus.nmi();
+
+        if self.cpu.registers.delayed_ei {
+            // Last instruction was EI, set IFF1 and IFF2 now
+            self.cpu.registers.delayed_ei = false;
+            self.cpu.registers.iff1 = true;
+            self.cpu.registers.iff2 = true;
+        }
 
         if let Some(interrupt_type) = interrupt_type {
             self.cpu.registers.increment_r();
