@@ -15,7 +15,7 @@ use genesis_config::{
 };
 use jgenesis_common::frontend::{
     AudioOutput, EmulatorTrait, FrameTiming, InputPoller, Modal, PartialClone, RenderFrameOptions,
-    Renderer, SaveWriter, SuggestedWindowSize, TickEffect, TickResult, TimingMode,
+    Renderer, SaveWriter, SegaCdLedState, SuggestedWindowSize, TickEffect, TickResult, TimingMode,
 };
 use m68000_emu::M68000;
 use s32x_core::api::Sega32X;
@@ -214,11 +214,19 @@ impl GenesisEmulator {
     }
 
     fn render_frame<R: Renderer>(&mut self, renderer: &mut R) -> Result<(), R::Err> {
+        let sega_cd_led_state = self.bus.sega_cd.as_ref().map(SegaCd::led_state);
+
         match &mut self.bus.sega_32x {
             Some(sega_32x) if sega_32x.adapter_enabled() => {
-                sega_32x.render_frame(&self.bus.vdp, renderer)
+                sega_32x.render_frame(&self.bus.vdp, sega_cd_led_state, renderer)
             }
-            _ => render_frame(self.timing_mode, &self.bus.vdp, &self.config, renderer),
+            _ => render_frame(
+                self.timing_mode,
+                &self.bus.vdp,
+                &self.config,
+                sega_cd_led_state,
+                renderer,
+            ),
         }
     }
 
@@ -362,6 +370,7 @@ fn render_frame<R: Renderer>(
     timing_mode: TimingMode,
     vdp: &Vdp,
     config: &GenesisEmulatorConfig,
+    sega_cd_led_state: Option<SegaCdLedState>,
     renderer: &mut R,
 ) -> Result<(), R::Err> {
     let frame_size = vdp.frame_size();
@@ -379,6 +388,7 @@ fn render_frame<R: Renderer>(
         RenderFrameOptions {
             pixel_aspect_ratio,
             composite_params: Some(vdp.composite_params()),
+            sega_cd_led_state,
             ..RenderFrameOptions::default()
         },
     )

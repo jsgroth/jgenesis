@@ -11,6 +11,7 @@ use bincode::{Decode, Encode};
 use cdrom::reader::CdRom;
 use genesis_config::{GenesisEmulatorConfig, GenesisRegion};
 use jgenesis_common::boxedarray::{BoxedByteArray, BoxedWordArray};
+use jgenesis_common::frontend::SegaCdLedState;
 use jgenesis_common::num::{GetBit, U16Ext};
 use jgenesis_proc_macros::PartialClone;
 use m68000_emu::BusInterface;
@@ -857,6 +858,12 @@ impl SegaCdBus {
         self.pcm.disable();
     }
 
+    #[inline]
+    #[must_use]
+    pub fn led_state(&self) -> SegaCdLedState {
+        self.registers.led_state()
+    }
+
     pub fn region(&self) -> GenesisRegion {
         self.forced_region.unwrap_or(self.disc_region)
     }
@@ -991,4 +998,41 @@ fn guess_cd_model(bios: &[u8]) -> CdModel {
 
 fn bytes_to_words_be(bytes: Vec<u8>) -> Vec<u16> {
     bytes.as_chunks::<2>().0.iter().map(|&chunk| u16::from_be_bytes(chunk)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn led_state_tracks_sub_cpu_register_writes_and_reset() {
+        let mut bus = SegaCdBus::new(
+            vec![0; crate::memory::BIOS_LEN],
+            None,
+            None,
+            None,
+            &GenesisEmulatorConfig::default(),
+        )
+        .expect("should create Sega CD bus with synthetic BIOS");
+
+        assert_eq!(bus.led_state(), SegaCdLedState { green: true, red: false });
+
+        // In the high byte of the LED/reset register, bit 1 is green and bit 0 is red
+        bus.sub_write_register::<false>(0x000, 0x01);
+        assert_eq!(bus.led_state(), SegaCdLedState { green: false, red: true });
+
+        bus.sub_write_register::<false>(0x000, 0x02);
+        assert_eq!(bus.led_state(), SegaCdLedState { green: true, red: false });
+
+        bus.sub_write_register::<false>(0x000, 0x03);
+        assert_eq!(bus.led_state(), SegaCdLedState { green: true, red: true });
+
+        bus.sub_write_register::<false>(0x000, 0x00);
+        assert_eq!(bus.led_state(), SegaCdLedState { green: false, red: false });
+
+        // Use the inherent reset; `BusInterface::reset(&self) -> bool` is also in scope via
+        // `use super::*` and would be selected over `&mut self` method resolution otherwise.
+        SegaCdBus::reset(&mut bus);
+        assert_eq!(bus.led_state(), SegaCdLedState { green: true, red: false });
+    }
 }

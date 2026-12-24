@@ -13,7 +13,7 @@ use cdrom::reader::CdRom;
 use genesis_components::cartridge::GenesisRegionExt;
 use genesis_config::GenesisEmulatorConfig;
 use genesis_config::GenesisRegion;
-use jgenesis_common::frontend::{PartialClone, TimingMode};
+use jgenesis_common::frontend::{PartialClone, SegaCdLedState, TimingMode};
 use jgenesis_common::num::U16Ext;
 use m68000_emu::M68000;
 use std::fmt::Debug;
@@ -99,6 +99,14 @@ impl SegaCd {
             sub_cpu_wait_cycles: 0,
             config: config.clone(),
         })
+    }
+
+    /// Returns the current state of the Sega CD's green and red LEDs. These are controlled
+    /// directly by the sub CPU's writes to the gate array registers.
+    #[inline]
+    #[must_use]
+    pub fn led_state(&self) -> SegaCdLedState {
+        self.bus.led_state()
     }
 
     /// # Errors

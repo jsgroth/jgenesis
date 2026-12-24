@@ -292,4 +292,5 @@ pub struct RendererConfig {
     pub frame_rotation: FrameRotation,
     #[cfg_display(indent_nested)]
     pub ntsc_config: NtscShaderConfig,
+    pub sega_cd_led_indicators: bool,
 }

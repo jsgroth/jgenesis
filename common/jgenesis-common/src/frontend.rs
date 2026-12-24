@@ -170,6 +170,14 @@ pub struct NtscPerFrameParams {
     pub per_line_phase_offset: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SegaCdLedState {
+    /// Whether the green LED is lit
+    pub green: bool,
+    /// Whether the red LED is lit
+    pub red: bool,
+}
+
 /// Rendering options that are not required to be explicitly specified, unlike frame size
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RenderFrameOptions {
@@ -189,6 +197,8 @@ pub struct RenderFrameOptions {
     pub emulate_nes_ntsc_output: bool,
     /// How the NTSC shader should shift color carrier phase per frame and per line, if desired
     pub ntsc_per_frame_params: Option<NtscPerFrameParams>,
+    /// State of the Sega CD's front-panel LEDs, if a Sega CD is present
+    pub sega_cd_led_state: Option<SegaCdLedState>,
 }
 
 /// [`RenderFrameOptions`] excluding per-frame parameters
@@ -512,5 +522,21 @@ pub trait EmulatorTrait: 'static {
 
     fn needed_gamepad_features(&self) -> GamepadFeatures {
         GamepadFeatures::NONE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashable_render_frame_options_ignores_sega_cd_led_state() {
+        let options = RenderFrameOptions::default();
+        let options_with_leds = RenderFrameOptions {
+            sega_cd_led_state: Some(SegaCdLedState { green: true, red: false }),
+            ..RenderFrameOptions::default()
+        };
+
+        assert_eq!(options.to_hashable(), options_with_leds.to_hashable());
     }
 }

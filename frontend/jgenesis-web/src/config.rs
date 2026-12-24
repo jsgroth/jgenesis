@@ -65,6 +65,7 @@ impl CommonWebConfig {
             anti_dither_shader: AntiDitherShader::default(),
             frame_rotation: FrameRotation::default(),
             ntsc_config: NtscShaderConfig::default(),
+            sega_cd_led_indicators: true,
         }
     }
 }

@@ -408,6 +408,25 @@ mod tests {
     }
 
     #[test]
+    fn sega_cd_led_indicators_enabled_by_default() {
+        assert!(AppConfig::default().sega_cd.show_led_indicators);
+    }
+
+    #[test]
+    fn sega_cd_led_indicators_default_when_missing_from_config() {
+        let config: AppConfig = toml::from_str("[sega_cd]\nbios_path = 'bios.bin'\n")
+            .expect("Failed to deserialize config missing new Sega CD option");
+        assert!(config.sega_cd.show_led_indicators);
+    }
+
+    #[test]
+    fn sega_cd_led_indicators_can_be_disabled() {
+        let mut config = AppConfig::default();
+        assert!(config.apply_overrides(&["sega_cd.show_led_indicators=false"]).is_ok());
+        assert!(!config.sega_cd.show_led_indicators);
+    }
+
+    #[test]
     fn config_override_basic() {
         let mut config = AppConfig::default();
         config.genesis.remove_sprite_limits = false;

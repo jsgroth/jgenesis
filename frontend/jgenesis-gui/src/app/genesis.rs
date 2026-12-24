@@ -192,6 +192,16 @@ impl App {
                 self.state.help_text.insert(WINDOW, helptext::SCD_CDROM_IN_RAM);
             }
 
+            let rect = ui
+                .checkbox(
+                    &mut self.config.sega_cd.show_led_indicators,
+                    "(Sega CD) Show LED indicators",
+                )
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(WINDOW, helptext::SCD_LED_INDICATORS);
+            }
+
             self.render_help_text(ui, WINDOW);
         });
         if !open {

@@ -4,6 +4,7 @@ mod shaders;
 
 use crate::config;
 use crate::config::{FrameRotation, PreprocessShader, RendererConfig, VSyncMode};
+use crate::led;
 use crate::renderer::capture::{
     CaptureState, ConsoleCapturingShader, EmulatorCapturingShader, EmulatorCapturingShaderArgs,
 };
@@ -484,6 +485,9 @@ impl RenderingPipeline {
         surface: &wgpu::Surface<'_>,
         frame_buffer: &[Color],
         options: RenderFrameOptions,
+        window_size: WindowSize,
+        show_sega_cd_leds: bool,
+        led_renderer: &led::LedRenderer,
         #[cfg(feature = "ttf")] surface_config: &wgpu::SurfaceConfiguration,
         #[cfg(feature = "ttf")] modal_renderer: &mut ttf::ModalRenderer,
         frame_time_tracker: &mut FrameTimeTracker,
@@ -552,6 +556,11 @@ impl RenderingPipeline {
             surface_config.height,
         )?;
 
+        let led_state = options.sega_cd_led_state.filter(|_| show_sega_cd_leds);
+        if let Some(led_state) = led_state {
+            led_renderer.prepare(queue, window_size, led_state);
+        }
+
         let surface_output_view =
             output.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -587,6 +596,10 @@ impl RenderingPipeline {
             #[cfg(feature = "ttf")]
             if let Some(modal_vertex_buffer) = &modal_vertex_buffer {
                 modal_renderer.render(ttf_multisampled, modal_vertex_buffer, &mut render_pass)?;
+            }
+
+            if led_state.is_some() {
+                led_renderer.render(self.multisample_output.is_some(), &mut render_pass);
             }
         }
 
@@ -970,6 +983,7 @@ pub struct WgpuRenderer<Window> {
     shaders: Shaders,
     renderer_config: RendererConfig,
     pipelines: RenderingPipelines,
+    led_renderer: led::LedRenderer,
     #[cfg(feature = "ttf")]
     modal_renderer: ttf::ModalRenderer,
     frame_count: u64,
@@ -1110,6 +1124,8 @@ impl<Window: HasDisplayHandle + HasWindowHandle> WgpuRenderer<Window> {
 
         let shaders = Shaders::create(&device);
 
+        let led_renderer = led::LedRenderer::new(&device, surface_format);
+
         #[cfg(feature = "ttf")]
         let modal_renderer = ttf::ModalRenderer::new(&device, &queue, surface_format);
 
@@ -1122,6 +1138,7 @@ impl<Window: HasDisplayHandle + HasWindowHandle> WgpuRenderer<Window> {
             shaders,
             renderer_config: config,
             pipelines: RenderingPipelines::new(),
+            led_renderer,
             #[cfg(feature = "ttf")]
             modal_renderer,
             frame_count: 0,
@@ -1448,6 +1465,9 @@ impl<Window> Renderer for WgpuRenderer<Window> {
             &self.surface,
             frame_buffer,
             options,
+            self.window_size,
+            self.renderer_config.sega_cd_led_indicators,
+            &self.led_renderer,
             #[cfg(feature = "ttf")]
             &self.surface_config,
             #[cfg(feature = "ttf")]

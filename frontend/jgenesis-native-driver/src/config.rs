@@ -341,6 +341,7 @@ impl AppConfigExt for AppConfig {
                 anti_dither_shader: self.common.anti_dither_shader,
                 frame_rotation: self.common.frame_rotation,
                 ntsc_config: self.common.ntsc,
+                sega_cd_led_indicators: self.sega_cd.show_led_indicators,
             },
             fast_forward_multiplier: self.common.fast_forward_multiplier,
             rewind_buffer_length_seconds: self.common.rewind_buffer_length_seconds,

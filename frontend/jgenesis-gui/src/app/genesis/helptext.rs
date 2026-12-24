@@ -41,6 +41,14 @@ pub const SCD_CDROM_IN_RAM: HelpText = HelpText {
     ],
 };
 
+pub const SCD_LED_INDICATORS: HelpText = HelpText {
+    heading: "Sega CD LED Indicators",
+    text: &[
+        "If enabled, display the Sega CD's green and red LED states in the bottom-left corner of the screen.",
+        "The green and red LEDs are controlled directly by the Sega CD BIOS.",
+    ],
+};
+
 pub const M68K_CLOCK_DIVIDER: HelpText = HelpText {
     heading: "Genesis 68000 Clock Divider",
     text: &[

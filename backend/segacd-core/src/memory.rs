@@ -1,6 +1,7 @@
 //! Sega CD memory map and sub CPU bus interface
 
 use bincode::{Decode, Encode};
+use jgenesis_common::frontend::SegaCdLedState;
 use jgenesis_proc_macros::{FakeDecode, FakeEncode};
 use std::array;
 use std::ops::Deref;
@@ -81,6 +82,12 @@ impl SegaCdRegisters {
 
     pub fn main_prg_ram_addr(&self, address: u32) -> u32 {
         (u32::from(self.prg_ram_bank) << 17) | (address & 0x1FFFF)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn led_state(&self) -> SegaCdLedState {
+        SegaCdLedState { green: self.led_green, red: self.led_red }
     }
 }
 

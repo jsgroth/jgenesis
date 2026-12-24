@@ -16,7 +16,7 @@ use genesis_config::{
 use jgenesis_common::boxedarray::{Boxed2DWordArray, BoxedColorArray, BoxedWordArray};
 use jgenesis_common::frontend::{
     Color, CompositeParams, FiniteF64, FrameSize, FrameTiming, RenderFrameOptions, Renderer,
-    SamplesPerColorCycle, TimingMode,
+    SamplesPerColorCycle, SegaCdLedState, TimingMode,
 };
 use jgenesis_common::num::{GetBit, U16Ext};
 use std::cmp;
@@ -936,6 +936,7 @@ impl Vdp {
         &self,
         genesis_vdp: &GenesisVdp,
         aspect_ratio: Option<FiniteF64>,
+        sega_cd_led_state: Option<SegaCdLedState>,
         renderer: &mut R,
     ) -> Result<(), R::Err> {
         if self.state.next_render_buffer == WhichFrameBuffer::Genesis {
@@ -948,6 +949,7 @@ impl Vdp {
                 RenderFrameOptions {
                     pixel_aspect_ratio: aspect_ratio,
                     composite_params: Some(genesis_vdp.composite_params()),
+                    sega_cd_led_state,
                     ..RenderFrameOptions::default()
                 },
             );
@@ -955,9 +957,19 @@ impl Vdp {
 
         let h32 = self.state.next_render_buffer == WhichFrameBuffer::ExpandedH32;
         if h32 {
-            self.render_expanded_frame::<true, _>(genesis_vdp, aspect_ratio, renderer)
+            self.render_expanded_frame::<true, _>(
+                genesis_vdp,
+                aspect_ratio,
+                sega_cd_led_state,
+                renderer,
+            )
         } else {
-            self.render_expanded_frame::<false, _>(genesis_vdp, aspect_ratio, renderer)
+            self.render_expanded_frame::<false, _>(
+                genesis_vdp,
+                aspect_ratio,
+                sega_cd_led_state,
+                renderer,
+            )
         }
     }
 
@@ -965,6 +977,7 @@ impl Vdp {
         &self,
         genesis_vdp: &GenesisVdp,
         mut aspect_ratio: Option<FiniteF64>,
+        sega_cd_led_state: Option<SegaCdLedState>,
         renderer: &mut R,
     ) -> Result<(), R::Err> {
         let frame_size = self.frame_size(genesis_vdp);
@@ -982,6 +995,7 @@ impl Vdp {
                     upscale_factor: 2,
                     samples_per_color_cycle: SamplesPerColorCycle::Fifteen,
                 }),
+                sega_cd_led_state,
                 ..RenderFrameOptions::default()
             },
         )
