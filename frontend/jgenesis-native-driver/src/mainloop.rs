@@ -37,7 +37,7 @@ use crate::mainloop::audio::{SdlAudioOutput, SdlAudioOutputHandle};
 use crate::mainloop::capture::{CaptureError, CaptureThreadHandle, StartCapture};
 use crate::mainloop::create::WindowTitle;
 use crate::mainloop::input::ThreadedInputPoller;
-use crate::mainloop::render::{RecvFrameError, ThreadedRenderer};
+use crate::mainloop::render::{RecvFrameError, RenderDoneRunnerGuard, ThreadedRenderer};
 use crate::mainloop::runner::{
     ChangeDiscFn, RemoveDiscFn, RunnerCommand, RunnerCommandResponse, RunnerSpawnArgs,
     RunnerThreadHandle,
@@ -626,16 +626,20 @@ where
 
         self.consume_captured_video_frame();
 
-        self.try_recv_frame()?;
+        {
+            let _runner_guard: Option<RenderDoneRunnerGuard> = self.try_recv_frame()?;
 
-        let rumble_intensity = self.runner.take_rumble_intensity();
-        if rumble_intensity != 0 {
-            self.input_mapper.set_rumble(rumble_intensity, Duration::from_millis(30));
+            let rumble_intensity = self.runner.take_rumble_intensity();
+            if rumble_intensity != 0 {
+                self.input_mapper.set_rumble(rumble_intensity, Duration::from_millis(30));
+            }
+
+            self.drain_sdl_events(sdl_event_handler)?;
+
+            self.process_input_events()?;
+
+            // Now let runner thread resume (if a frame was received), after ensuring inputs are up-to-date
         }
-
-        self.drain_sdl_events(sdl_event_handler)?;
-
-        self.process_input_events()?;
 
         while let Some(response) = self.runner.try_recv_command_response() {
             self.handle_runner_cmd_response(response);
@@ -676,13 +680,15 @@ where
         ControlFlow::Continue(())
     }
 
-    fn try_recv_frame(&mut self) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
+    fn try_recv_frame(
+        &mut self,
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>, Option<RenderDoneRunnerGuard>> {
         if self.hotkey_state.rewinding {
             self.renderer.reset_interframe_state();
         }
 
         match self.runner.try_recv_frame(&mut self.renderer, Duration::from_millis(1)) {
-            Ok(()) => {
+            Ok(runner_guard) => {
                 self.hotkey_state.turbo_frame_counter += 1;
                 if self.hotkey_state.turbo_frame_counter
                     >= self.common_config.turbo_frame_interval.get()
@@ -699,20 +705,18 @@ where
 
                 self.start_capture_if_pending();
                 self.fps_tracker.record_frame();
+
+                ControlFlow::Continue(Some(runner_guard))
             }
             Err(RecvFrameError::Render(err)) => {
-                return ControlFlow::Break(Err(NativeEmulatorError::Render(err)));
+                ControlFlow::Break(Err(NativeEmulatorError::Render(err)))
             }
             Err(
                 RecvFrameError::Recv(RecvTimeoutError::Disconnected)
                 | RecvFrameError::LostConnection,
-            ) => {
-                return ControlFlow::Break(Err(NativeEmulatorError::LostRunnerConnection));
-            }
-            Err(RecvFrameError::Recv(RecvTimeoutError::Timeout)) => {}
+            ) => ControlFlow::Break(Err(NativeEmulatorError::LostRunnerConnection)),
+            Err(RecvFrameError::Recv(RecvTimeoutError::Timeout)) => ControlFlow::Continue(None),
         }
-
-        ControlFlow::Continue(())
     }
 
     fn drain_sdl_events(

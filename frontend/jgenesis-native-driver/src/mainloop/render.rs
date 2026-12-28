@@ -109,12 +109,22 @@ pub enum RecvFrameError<RErr> {
     Render(RErr),
 }
 
+pub struct RenderDoneRunnerGuard {
+    done_sender: SyncSender<DoneMessage>,
+}
+
+impl Drop for RenderDoneRunnerGuard {
+    fn drop(&mut self) {
+        let _ = self.done_sender.send(Ok(()));
+    }
+}
+
 impl ThreadedRendererHandle {
     pub fn try_recv_frame<R: Renderer>(
         &self,
         renderer: &mut R,
         timeout: Duration,
-    ) -> Result<(), RecvFrameError<R::Err>> {
+    ) -> Result<RenderDoneRunnerGuard, RecvFrameError<R::Err>> {
         let frame_message = self.frame_receiver.recv_timeout(timeout)?;
 
         // SAFETY: The slice is reconstructed from raw parts sent by the runner thread. The main
@@ -129,16 +139,12 @@ impl ThreadedRendererHandle {
                 frame_message.frame_timing,
                 frame_message.options,
             ) {
-                Ok(()) => {
-                    self.done_sender.send(Ok(())).map_err(|_| RecvFrameError::LostConnection)?;
-                }
+                Ok(()) => Ok(RenderDoneRunnerGuard { done_sender: self.done_sender.clone() }),
                 Err(err) => {
                     let _ = self.done_sender.send(Err(()));
-                    return Err(RecvFrameError::Render(err));
+                    Err(RecvFrameError::Render(err))
                 }
             }
         }
-
-        Ok(())
     }
 }

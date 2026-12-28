@@ -3,7 +3,8 @@ use crate::mainloop::audio::{SdlAudioOutput, SdlAudioOutputHandle};
 use crate::mainloop::create::WindowTitle;
 use crate::mainloop::input::{ThreadedInputPoller, ThreadedInputPollerHandle};
 use crate::mainloop::render::{
-    RecvFrameError, ThreadedRenderer, ThreadedRendererError, ThreadedRendererHandle,
+    RecvFrameError, RenderDoneRunnerGuard, ThreadedRenderer, ThreadedRendererError,
+    ThreadedRendererHandle,
 };
 use crate::mainloop::rewind::Rewinder;
 use crate::mainloop::save::{DeterminedPaths, FsSaveWriter};
@@ -341,6 +342,9 @@ pub fn spawn<Emulator: EmulatorTrait>(
 impl<Emulator: EmulatorTrait> RunnerThreadHandle<Emulator> {
     /// Receive and render a pending frame if one is available. Blocks for up to `timeout`.
     ///
+    /// If this returns `Ok`, the runner thread will not continue running until after the returned
+    /// `RenderDoneRunnerGuard` is dropped.
+    ///
     /// # Errors
     ///
     /// Returns an error on timeout, if the runner thread has disconnected, or if `renderer`
@@ -349,7 +353,7 @@ impl<Emulator: EmulatorTrait> RunnerThreadHandle<Emulator> {
         &self,
         renderer: &mut R,
         timeout: Duration,
-    ) -> Result<(), RecvFrameError<R::Err>> {
+    ) -> Result<RenderDoneRunnerGuard, RecvFrameError<R::Err>> {
         self.renderer_handle.try_recv_frame(renderer, timeout)
     }
 
