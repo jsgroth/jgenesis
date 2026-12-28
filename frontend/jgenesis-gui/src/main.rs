@@ -15,6 +15,7 @@ use jgenesis_native_driver::{
     NativeNesEmulator, NativePcEngineEmulator, NativeSmsGgEmulator, NativeSnesEmulator,
     NativeTickEffect, SdlSubsystems,
 };
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -356,9 +357,12 @@ fn run_emulator_no_gui<Emulator: EmulatorTrait>(
     }
 
     loop {
-        match emulator.run(&mut |_event| {})? {
-            Some(NativeTickEffect::PowerOff | NativeTickEffect::Exit) => return Ok(()),
-            None => {}
+        match emulator.run(&mut |_event| {}) {
+            ControlFlow::Break(Ok(NativeTickEffect::PowerOff | NativeTickEffect::Exit)) => {
+                return Ok(());
+            }
+            ControlFlow::Break(Err(err)) => return Err(err.into()),
+            ControlFlow::Continue(()) => {}
         }
 
         thread::sleep(Duration::from_millis(1));

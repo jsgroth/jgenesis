@@ -73,6 +73,7 @@ use std::error::Error;
 use std::ffi::NulError;
 use std::fmt::Debug;
 use std::io;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -245,12 +246,6 @@ impl<Emulator: EmulatorTrait> NativeEmulator<Emulator> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HotkeyEffect {
-    PowerOff,
-    Exit,
-}
-
 #[derive(Debug, Error)]
 pub enum NativeEmulatorError {
     #[error("{0}")]
@@ -380,6 +375,25 @@ pub enum NativeEmulatorError {
 }
 
 pub type NativeEmulatorResult<T> = Result<T, NativeEmulatorError>;
+
+trait IntoControlFlow {
+    type T;
+    type E;
+
+    fn into_control_flow<B>(self) -> ControlFlow<Result<B, Self::E>, Self::T>;
+}
+
+impl<T, E> IntoControlFlow for Result<T, E> {
+    type T = T;
+    type E = E;
+
+    fn into_control_flow<B>(self) -> ControlFlow<Result<B, Self::E>, Self::T> {
+        match self {
+            Ok(value) => ControlFlow::Continue(value),
+            Err(err) => ControlFlow::Break(Err(err)),
+        }
+    }
+}
 
 pub struct CreatedEmulator<Emulator: EmulatorTrait> {
     pub emulator: Emulator,
@@ -599,8 +613,8 @@ where
     pub fn run(
         &mut self,
         sdl_event_handler: &mut dyn FnMut(&Event),
-    ) -> NativeEmulatorResult<Option<NativeTickEffect>> {
-        self.runner.try_recv_error()?;
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
+        self.runner.try_recv_error().into_control_flow()?;
 
         let paused = self.hotkey_state.paused
             || self
@@ -610,11 +624,101 @@ where
 
         self.runner.set_paused(paused);
 
+        self.consume_captured_video_frame();
+
+        self.try_recv_frame()?;
+
         let rumble_intensity = self.runner.take_rumble_intensity();
         if rumble_intensity != 0 {
             self.input_mapper.set_rumble(rumble_intensity, Duration::from_millis(30));
         }
 
+        self.drain_sdl_events(sdl_event_handler)?;
+
+        self.process_input_events()?;
+
+        while let Some(response) = self.runner.try_recv_command_response() {
+            self.handle_runner_cmd_response(response);
+        }
+
+        if let Some(capture_thread) = &self.capture_thread
+            && let Err(err) = capture_thread.check_status()
+        {
+            log::error!("Error in capture thread: {err}");
+
+            let modal_text = match err {
+                CaptureError::Io(_) | CaptureError::ThreadDisconnected => {
+                    "Capture failed due to I/O error"
+                }
+                CaptureError::AviFileTooLarge => "Aborting capture due to AVI file size",
+                CaptureError::WavFileTooLarge => "Aborting capture due to WAV file size",
+                CaptureError::AudioSampleRateChanged { .. } => {
+                    "Aborting capture due to audio sample rate change"
+                }
+            };
+            self.renderer.add_modal(modal_text.into(), MODAL_DURATION);
+
+            self.end_capture();
+        }
+
+        if let Some(debugger_window) = &mut self.hotkey_state.debugger_window {
+            match debugger_window.update() {
+                Ok(FrameRunEffect::None) => {}
+                Ok(FrameRunEffect::Closed) => {
+                    self.stop_debugger().into_control_flow()?;
+                }
+                Err(err) => {
+                    log::error!("Error updating debugger window: {err}");
+                }
+            }
+        }
+
+        ControlFlow::Continue(())
+    }
+
+    fn try_recv_frame(&mut self) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
+        if self.hotkey_state.rewinding {
+            self.renderer.reset_interframe_state();
+        }
+
+        match self.runner.try_recv_frame(&mut self.renderer, Duration::from_millis(1)) {
+            Ok(()) => {
+                self.hotkey_state.turbo_frame_counter += 1;
+                if self.hotkey_state.turbo_frame_counter
+                    >= self.common_config.turbo_frame_interval.get()
+                {
+                    self.hotkey_state.turbo_frame_counter = 0;
+
+                    self.input_mapper.toggle_turbo_states();
+                    self.process_input_events()?;
+                }
+
+                if self.common_config.auto_resize_window {
+                    self.handle_auto_resize();
+                }
+
+                self.start_capture_if_pending();
+                self.fps_tracker.record_frame();
+            }
+            Err(RecvFrameError::Render(err)) => {
+                return ControlFlow::Break(Err(NativeEmulatorError::Render(err)));
+            }
+            Err(
+                RecvFrameError::Recv(RecvTimeoutError::Disconnected)
+                | RecvFrameError::LostConnection,
+            ) => {
+                return ControlFlow::Break(Err(NativeEmulatorError::LostRunnerConnection));
+            }
+            Err(RecvFrameError::Recv(RecvTimeoutError::Timeout)) => {}
+        }
+
+        ControlFlow::Continue(())
+    }
+
+    fn drain_sdl_events(
+        &mut self,
+        sdl_event_handler: &mut dyn FnMut(&Event),
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
         for event in Rc::clone(&self.event_pump).borrow_mut().poll_iter() {
             sdl_event_handler(&event);
 
@@ -630,12 +734,10 @@ where
 
             match event {
                 Event::Quit { .. } => {
-                    return Ok(Some(NativeTickEffect::PowerOff));
+                    return ControlFlow::Break(Ok(NativeTickEffect::PowerOff));
                 }
                 Event::Window { win_event, window_id, .. } => {
-                    if let Some(effect) = self.handle_window_event(&win_event, window_id)? {
-                        return Ok(Some(effect));
-                    }
+                    self.handle_window_event(&win_event, window_id)?;
                 }
                 Event::MouseButtonDown { window_id, .. }
                     if window_id == self.renderer.window_id()
@@ -664,84 +766,7 @@ where
             }
         }
 
-        if let Some(effect) = self.process_input_events()? {
-            return Ok(Some(effect));
-        }
-
-        if self.hotkey_state.rewinding {
-            self.renderer.reset_interframe_state();
-        }
-
-        while let Some(response) = self.runner.try_recv_command_response() {
-            self.handle_runner_cmd_response(response);
-        }
-
-        self.consume_captured_video_frame();
-
-        match self.runner.try_recv_frame(&mut self.renderer, Duration::from_millis(5)) {
-            Ok(()) => {
-                self.hotkey_state.turbo_frame_counter += 1;
-                if self.hotkey_state.turbo_frame_counter
-                    >= self.common_config.turbo_frame_interval.get()
-                {
-                    self.hotkey_state.turbo_frame_counter = 0;
-
-                    self.input_mapper.toggle_turbo_states();
-                    if let Some(effect) = self.process_input_events()? {
-                        return Ok(Some(effect));
-                    }
-                }
-
-                if self.common_config.auto_resize_window {
-                    self.handle_auto_resize();
-                }
-
-                self.start_capture_if_pending();
-                self.fps_tracker.record_frame();
-            }
-            Err(RecvFrameError::Render(err)) => return Err(NativeEmulatorError::Render(err)),
-            Err(
-                RecvFrameError::Recv(RecvTimeoutError::Disconnected)
-                | RecvFrameError::LostConnection,
-            ) => {
-                return Err(NativeEmulatorError::LostRunnerConnection);
-            }
-            Err(RecvFrameError::Recv(RecvTimeoutError::Timeout)) => {}
-        }
-
-        if let Some(capture_thread) = &self.capture_thread
-            && let Err(err) = capture_thread.check_status()
-        {
-            log::error!("Error in capture thread: {err}");
-
-            let modal_text = match err {
-                CaptureError::Io(_) | CaptureError::ThreadDisconnected => {
-                    "Capture failed due to I/O error"
-                }
-                CaptureError::AviFileTooLarge => "Aborting capture due to AVI file size",
-                CaptureError::WavFileTooLarge => "Aborting capture due to WAV file size",
-                CaptureError::AudioSampleRateChanged { .. } => {
-                    "Aborting capture due to audio sample rate change"
-                }
-            };
-            self.renderer.add_modal(modal_text.into(), MODAL_DURATION);
-
-            self.end_capture();
-        }
-
-        if let Some(debugger_window) = &mut self.hotkey_state.debugger_window {
-            match debugger_window.update() {
-                Ok(FrameRunEffect::None) => {}
-                Ok(FrameRunEffect::Closed) => {
-                    self.stop_debugger()?;
-                }
-                Err(err) => {
-                    log::error!("Error updating debugger window: {err}");
-                }
-            }
-        }
-
-        Ok(None)
+        ControlFlow::Continue(())
     }
 
     fn update_show_cursor(&self) {
@@ -796,15 +821,15 @@ where
         &mut self,
         win_event: &WindowEvent,
         window_id: u32,
-    ) -> NativeEmulatorResult<Option<NativeTickEffect>> {
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
         match win_event {
             WindowEvent::CloseRequested => {
                 if window_id == self.renderer.window_id() {
-                    return Ok(Some(NativeTickEffect::PowerOff));
+                    return ControlFlow::Break(Ok(NativeTickEffect::PowerOff));
                 }
 
                 if self.hotkey_state.is_debugger_window_id(window_id) {
-                    self.stop_debugger()?;
+                    self.stop_debugger().into_control_flow()?;
                 }
             }
             WindowEvent::FocusGained => {
@@ -827,16 +852,19 @@ where
                 if window_id == self.renderer.window_id() =>
             {
                 let window_size = window::size(self.renderer.window());
-                self.renderer.handle_resize(window_size)?;
+                self.renderer
+                    .handle_resize(window_size)
+                    .map_err(NativeEmulatorError::from)
+                    .into_control_flow()?;
                 self.window_size.update(window_size);
             }
             _ => {}
         }
 
-        Ok(None)
+        ControlFlow::Continue(())
     }
 
-    fn process_input_events(&mut self) -> NativeEmulatorResult<Option<NativeTickEffect>> {
+    fn process_input_events(&mut self) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
         let input_events = self.input_mapper.input_events();
         for event in input_events.borrow_mut().drain(..) {
             match event {
@@ -862,23 +890,14 @@ where
                     self.inputs.handle_gyroscope_update(rotation);
                 }
                 InputEvent::Hotkey { hotkey, pressed } => {
-                    let effect = self.handle_hotkey_event(hotkey, pressed)?;
-                    match effect {
-                        Some(HotkeyEffect::PowerOff) => {
-                            return Ok(Some(NativeTickEffect::PowerOff));
-                        }
-                        Some(HotkeyEffect::Exit) => {
-                            return Ok(Some(NativeTickEffect::Exit));
-                        }
-                        None => {}
-                    }
+                    self.handle_hotkey_event(hotkey, pressed)?;
                 }
             }
         }
 
         self.runner.update_inputs(&self.inputs);
 
-        Ok(None)
+        ControlFlow::Continue(())
     }
 
     fn handle_runner_cmd_response(&mut self, response: RunnerCommandResponse) {
@@ -1139,30 +1158,30 @@ where
         &mut self,
         hotkey: Hotkey,
         pressed: bool,
-    ) -> NativeEmulatorResult<Option<HotkeyEffect>> {
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
         if pressed {
-            let effect = self.handle_hotkey_pressed(hotkey)?;
-            return Ok(effect);
+            match self.handle_hotkey_pressed(hotkey).into_control_flow()? {
+                Some(effect) => ControlFlow::Break(Ok(effect)),
+                None => ControlFlow::Continue(()),
+            }
+        } else {
+            // hotkey released
+            match hotkey {
+                Hotkey::FastForward => self.set_fast_forwarding(false).into_control_flow(),
+                Hotkey::Rewind => self.set_rewinding(false).into_control_flow(),
+                _ => ControlFlow::Continue(()),
+            }
         }
-        // else, hotkey released
-
-        match hotkey {
-            Hotkey::FastForward => self.set_fast_forwarding(false)?,
-            Hotkey::Rewind => self.set_rewinding(false)?,
-            _ => {}
-        }
-
-        Ok(None)
     }
 
     fn handle_hotkey_pressed(
         &mut self,
         hotkey: Hotkey,
-    ) -> NativeEmulatorResult<Option<HotkeyEffect>> {
+    ) -> NativeEmulatorResult<Option<NativeTickEffect>> {
         let hotkey = hotkey.to_compact();
         match hotkey {
-            CompactHotkey::PowerOff => return Ok(Some(HotkeyEffect::PowerOff)),
-            CompactHotkey::Exit => return Ok(Some(HotkeyEffect::Exit)),
+            CompactHotkey::PowerOff => return Ok(Some(NativeTickEffect::PowerOff)),
+            CompactHotkey::Exit => return Ok(Some(NativeTickEffect::Exit)),
             CompactHotkey::ToggleFullscreen => self.toggle_fullscreen()?,
             CompactHotkey::SaveState => self.save_state(self.hotkey_state.save_state_slot)?,
             CompactHotkey::SaveStateSlot(slot) => self.save_state(slot)?,

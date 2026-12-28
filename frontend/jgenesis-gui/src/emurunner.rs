@@ -16,6 +16,7 @@ use jgenesis_renderer::renderer::RendererCaptureOutput;
 use smsgg_config::cheats::SmsGgCheats;
 use smsgg_core::SmsGgHardware;
 use std::cell::{Cell, Ref, RefCell};
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -212,19 +213,21 @@ impl GuiEmulatorRunner {
         *self.save_state_metadata.borrow_mut() = emulator.save_state_metadata();
 
         match emulator.run(sdl_event_handler) {
-            Ok(None) => {}
-            Ok(Some(NativeTickEffect::PowerOff)) => {
+            ControlFlow::Break(result) => {
                 self.stop_emulator();
+
+                match result {
+                    Ok(NativeTickEffect::PowerOff) => {}
+                    Ok(NativeTickEffect::Exit) => {
+                        self.exit_signal.set(true);
+                    }
+                    Err(err) => {
+                        log::error!("Emulator terminated with an error: {err}");
+                        *self.emulator_error.borrow_mut() = Some(err);
+                    }
+                }
             }
-            Ok(Some(NativeTickEffect::Exit)) => {
-                self.stop_emulator();
-                self.exit_signal.set(true);
-            }
-            Err(err) => {
-                log::error!("Emulator terminated with an error: {err}");
-                self.stop_emulator();
-                *self.emulator_error.borrow_mut() = Some(err);
-            }
+            ControlFlow::Continue(()) => {}
         }
     }
 
@@ -552,7 +555,7 @@ impl GenericEmulator {
     fn run(
         &mut self,
         sdl_event_handler: &mut dyn FnMut(&sdl3::event::Event),
-    ) -> NativeEmulatorResult<Option<NativeTickEffect>> {
+    ) -> ControlFlow<NativeEmulatorResult<NativeTickEffect>> {
         match_each_variant!(self, emulator => emulator.run(sdl_event_handler))
     }
 
