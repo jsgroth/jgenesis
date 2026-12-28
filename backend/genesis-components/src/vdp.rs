@@ -306,6 +306,7 @@ struct InternalState {
     vram_copy_odd_slot: bool,
     interlaced_frame: bool,
     interlaced_odd: bool,
+    frame_displayed: bool,
     // Latched at start of VBlank
     // This is not accurate to actual hardware, but nothing should change H resolution mid-frame
     // during active display
@@ -335,6 +336,7 @@ impl InternalState {
             vram_copy_odd_slot: false,
             interlaced_frame: false,
             interlaced_odd: false,
+            frame_displayed: false,
             frame_h_resolution: HorizontalDisplaySize::default(),
         }
     }
@@ -1749,6 +1751,7 @@ impl Vdp {
         if self.state.scanline == scanlines_per_frame {
             self.state.scanline = 0;
             self.state.v_border_forgotten = false;
+            self.state.frame_displayed = false;
 
             let next_frame_interlaced = matches!(
                 self.registers.interlacing_mode,
@@ -1784,9 +1787,14 @@ impl Vdp {
             }
         }
 
-        let last_scanline_of_frame =
-            self.timing_mode.rendered_lines_per_frame() - self.state.top_border;
-        if self.state.scanline == last_scanline_of_frame {
+        let last_scanline_of_frame = if self.config.render_vertical_border {
+            self.timing_mode.rendered_lines_per_frame() - self.state.top_border
+        } else {
+            self.registers.vertical_display_size.active_scanlines()
+        };
+
+        if self.state.scanline >= last_scanline_of_frame && !self.state.frame_displayed {
+            self.state.frame_displayed = true;
             VdpTickEffect::FrameComplete
         } else {
             VdpTickEffect::None
