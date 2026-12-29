@@ -505,7 +505,8 @@ impl App {
                     self.config.common.prescale_width = PrescaleFactor::ONE;
                     self.config.common.prescale_height = PrescaleFactor::ONE;
 
-                    self.state.update_config_derived_fields(&self.config, ui.ctx());
+                    self.state.prescale_width_raw = 1;
+                    self.state.prescale_height_raw = 1;
                 }
 
                 if ui.button("Nearest neighbor").clicked() {
@@ -514,7 +515,8 @@ impl App {
                     self.config.common.prescale_width = PrescaleFactor::ONE;
                     self.config.common.prescale_height = PrescaleFactor::ONE;
 
-                    self.state.update_config_derived_fields(&self.config, ui.ctx());
+                    self.state.prescale_width_raw = 1;
+                    self.state.prescale_height_raw = 1;
                 }
             });
 
