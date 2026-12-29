@@ -1,6 +1,7 @@
 [build]
 rustflags = [
     "--cfg", "getrandom_backend=\"wasm_js\"",
+    "-Zunstable-target-features",
     "-Ctarget-feature=+atomics,+bulk-memory,+mutable-globals",
     "-Clink-arg=--shared-memory",
     "-Clink-arg=--max-memory=1073741824",
