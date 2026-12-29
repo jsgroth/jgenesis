@@ -10,10 +10,12 @@ mod rf5c164;
 mod wordram;
 
 pub use api::parse_disc_region;
+pub use cddrive::cdd::{CddDebugState, CddPosition};
+pub use wordram::WordRam;
+
 use bincode::{Decode, Encode};
 use cdrom::cdtime::CdTime;
 use cdrom::reader::CdRom;
-pub use wordram::WordRam;
 
 pub const DEFAULT_PCM_LPF_CUTOFF: u32 = genesis_config::DEFAULT_PCM_LPF_CUTOFF;
 

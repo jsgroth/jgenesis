@@ -23,13 +23,16 @@ impl SegaCdBus {
         'slf: 'ret,
         'cpu: 'ret,
     {
+        let (cdd, cdc) = self.disc_drive.cdd_cdc_mut();
+
         SegaCdDebugView {
             sub_cpu,
             bios_rom: self.bios.0.as_mut(),
             prg_ram: self.prg_ram.as_mut_slice(),
             word_ram: &mut self.word_ram,
             pcm: &mut self.pcm,
-            cdc: self.disc_drive.cdc_mut(),
+            cdd,
+            cdc,
             prg_ram_bank: self.registers.prg_ram_bank,
         }
     }

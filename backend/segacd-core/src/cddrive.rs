@@ -105,6 +105,10 @@ impl CdController {
         &mut self.rchip
     }
 
+    pub fn cdd_cdc_mut(&mut self) -> (&mut CdDrive, &mut Rchip) {
+        (&mut self.drive, &mut self.rchip)
+    }
+
     pub fn disc_title(&mut self, region: GenesisRegion) -> SegaCdLoadResult<Option<String>> {
         self.drive.disc_title(region)
     }

@@ -1,3 +1,4 @@
+use crate::fake_checkbox;
 use egui::emath::OrderedFloat;
 use egui::scroll_area::ScrollBarVisibility;
 use egui::style::ScrollStyle;
@@ -392,14 +393,6 @@ fn render_timer_grid(timer: &TimerState, frequency_fn: impl Fn(u16) -> f64, ui: 
     ui.label("Overflow flag");
     fake_checkbox(timer.overflow_flag, ui);
     ui.end_row();
-}
-
-fn fake_checkbox(mut value: bool, ui: &mut Ui) {
-    ui.scope(|ui| {
-        ui.visuals_mut().disabled_alpha = 1.0;
-
-        ui.add_enabled_ui(false, |ui| ui.checkbox(&mut value, ""));
-    });
 }
 
 fn channel_frequency(f_number: u16, block: u8) -> f64 {

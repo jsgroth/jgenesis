@@ -307,6 +307,14 @@ fn non_selectable_label(text: impl Into<WidgetText>) -> egui::Label {
     egui::Label::new(text).selectable(false)
 }
 
+fn fake_checkbox(mut value: bool, ui: &mut Ui) {
+    ui.scope(|ui| {
+        ui.visuals_mut().disabled_alpha = 1.0;
+
+        ui.add_enabled_ui(false, |ui| ui.checkbox(&mut value, ""));
+    });
+}
+
 fn normalize_position(pos: egui::Pos2, interact_rect: egui::Rect) -> egui::Vec2 {
     (pos - interact_rect.min) / interact_rect.size()
 }

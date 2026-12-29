@@ -1,3 +1,4 @@
+mod cddebug;
 mod inputdebug;
 mod m68kdebug;
 mod psgdebug;
@@ -278,6 +279,7 @@ struct State {
     psg_open: bool,
     input_open: bool,
     input_port: ControllerPort,
+    cdd_cdc_open: bool,
     master_sh2_registers_open: bool,
     slave_sh2_registers_open: bool,
     s32x_system_registers_open: bool,
@@ -311,6 +313,7 @@ impl State {
             psg_open: false,
             input_open: false,
             input_port: ControllerPort::default(),
+            cdd_cdc_open: false,
             master_sh2_registers_open: false,
             slave_sh2_registers_open: false,
             s32x_system_registers_open: false,
@@ -414,6 +417,12 @@ fn render(
                 if ui.button("Controller Ports").clicked() {
                     state.input_open = true;
                     crate::move_to_top(ui, inputdebug::WINDOW_TITLE);
+                    ui.close_kind(UiKind::Menu);
+                }
+
+                if debug_state.state.sega_cd.is_some() && ui.button("CDD/CDC State").clicked() {
+                    state.cdd_cdc_open = true;
+                    crate::move_to_top(ui, cddebug::WINDOW_TITLE);
                     ui.close_kind(UiKind::Menu);
                 }
 
@@ -538,6 +547,10 @@ fn render(
         &mut state.input_port,
         &mut state.input_open,
     );
+
+    if let Some(sega_cd) = &debug_state.state.sega_cd {
+        cddebug::render_debug_window(ctx.egui_ui, sega_cd, &mut state.cdd_cdc_open);
+    }
 
     let screen_width = crate::screen_width(ctx.egui_ui);
 

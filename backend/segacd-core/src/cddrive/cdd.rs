@@ -1,11 +1,14 @@
 //! Sega CD's physical drive, which documentation refers to as the CDD
 
+mod debug;
+
 use crate::api::SegaCdLoadResult;
 use crate::cddrive::cdc::{Rchip, RchipDmaArgs};
 use bincode::{Decode, Encode};
 use cdrom::cdtime::CdTime;
 use cdrom::cue::{Track, TrackType};
 use cdrom::reader::CdRom;
+pub use debug::{CddDebugState, CddPosition};
 use genesis_config::{GenesisRegion, SegaCdEmulatorConfig};
 use jgenesis_proc_macros::PartialClone;
 use regex::Regex;

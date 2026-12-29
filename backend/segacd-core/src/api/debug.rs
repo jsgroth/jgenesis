@@ -1,7 +1,8 @@
-use crate::WordRam;
 use crate::api::SegaCd;
 use crate::cddrive::cdc::Rchip;
+use crate::cddrive::cdd::CdDrive;
 use crate::rf5c164::Rf5c164;
+use crate::{CddDebugState, WordRam};
 use jgenesis_common::debug::{DebugMemoryView, DebugWordsView, Endian};
 use jgenesis_proc_macros::EnumAll;
 use m68000_emu::M68000;
@@ -22,6 +23,7 @@ pub struct SegaCdDebugState {
     prg_ram: Box<[u16]>,
     word_ram: WordRam,
     pcm: Rf5c164,
+    cdd: CddDebugState,
     cdc: Rchip,
     prg_ram_bank: u8,
 }
@@ -53,6 +55,16 @@ impl SegaCdDebugState {
     }
 
     #[must_use]
+    pub fn cdd(&self) -> &CddDebugState {
+        &self.cdd
+    }
+
+    #[must_use]
+    pub fn cdc(&self) -> &Rchip {
+        &self.cdc
+    }
+
+    #[must_use]
     pub fn scd_memory_view(
         &mut self,
         memory_area: SegaCdMemoryArea,
@@ -73,6 +85,7 @@ pub struct SegaCdDebugView<'scd> {
     pub(crate) prg_ram: &'scd mut [u16],
     pub(crate) word_ram: &'scd mut WordRam,
     pub(crate) pcm: &'scd mut Rf5c164,
+    pub(crate) cdd: &'scd mut CdDrive,
     pub(crate) cdc: &'scd mut Rchip,
     pub(crate) prg_ram_bank: u8,
 }
@@ -86,6 +99,7 @@ impl SegaCdDebugView<'_> {
             prg_ram: self.prg_ram.to_vec().into_boxed_slice(),
             word_ram: self.word_ram.clone(),
             pcm: self.pcm.clone(),
+            cdd: self.cdd.to_debug_state(),
             cdc: self.cdc.clone(),
             prg_ram_bank: self.prg_ram_bank,
         }

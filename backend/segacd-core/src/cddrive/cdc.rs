@@ -1,6 +1,8 @@
 //! Sanyo LC8951 CD-ROM decoder & error correction chip, which Sega CD documentation refers to as
 //! the CDC
 
+mod debug;
+
 use crate::ScdCpu;
 use crate::memory;
 use crate::rf5c164::Rf5c164;
@@ -172,7 +174,7 @@ impl Rchip {
         self.device_destination = device_destination;
     }
 
-    pub fn read_host_data(&mut self, cpu: ScdCpu) -> u16 {
+    pub(crate) fn read_host_data(&mut self, cpu: ScdCpu) -> u16 {
         if !self.data_transfer_in_progress
             || (cpu == ScdCpu::Main
                 && self.device_destination != DeviceDestination::MainCpuRegister)
@@ -201,7 +203,7 @@ impl Rchip {
         host_data
     }
 
-    pub fn write_host_data(&mut self, cpu: ScdCpu) {
+    pub(crate) fn write_host_data(&mut self, cpu: ScdCpu) {
         log::trace!("Host data write by {cpu:?}");
 
         // Writing to the host data register effectively skips the word
