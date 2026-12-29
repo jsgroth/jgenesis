@@ -258,5 +258,5 @@ fn default_custom_cheats_path() -> PathBuf {
 }
 
 fn default_prescale_factor() -> PrescaleFactor {
-    PrescaleFactor::from(NonZeroU32::new(3).unwrap())
+    PrescaleFactor::ONE
 }

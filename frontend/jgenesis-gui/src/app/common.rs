@@ -64,8 +64,7 @@ impl App {
                 self.render_preprocess_shader_setting(ui, WINDOW);
                 self.render_anti_dither_setting(ui, WINDOW);
                 self.render_scanlines_setting(ui, WINDOW);
-                self.render_prescaling_settings(ui, WINDOW);
-                self.render_filter_mode_setting(ui, WINDOW);
+                self.render_image_filtering_settings(ui, WINDOW);
             });
 
             self.render_help_text(ui, WINDOW);
@@ -247,43 +246,6 @@ impl App {
         if ui.rect_contains_pointer(rect) {
             self.state.help_text.insert(window, helptext::WGPU_POWER_PREFERENCE);
         }
-    }
-
-    fn render_filter_mode_setting(&mut self, ui: &mut Ui, window: OpenWindow) {
-        ui.group(|ui| {
-            let rect = ui
-                .scope(|ui| {
-                    ui.label("Image filtering");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(
-                            &mut self.config.common.filter_mode,
-                            FilterMode::Nearest,
-                            "Nearest neighbor",
-                        );
-                        ui.radio_value(
-                            &mut self.config.common.filter_mode,
-                            FilterMode::Linear,
-                            "Linear interpolation",
-                        );
-                    });
-                })
-                .response
-                .interact_rect;
-
-            if ui.rect_contains_pointer(rect) {
-                self.state.help_text.insert(window, helptext::FILTER_MODE);
-            }
-
-            let rect = ui
-                .checkbox(
-                    &mut self.config.common.supersample_minification,
-                    "Supersample when minifying",
-                )
-                .interact_rect;
-            if ui.rect_contains_pointer(rect) {
-                self.state.help_text.insert(window, helptext::SUPERSAMPLE_MINIFICATION);
-            }
-        });
     }
 
     fn render_frame_rotation_setting(&mut self, ui: &mut Ui, window: OpenWindow) {
@@ -474,40 +436,98 @@ impl App {
         }
     }
 
-    fn render_prescaling_settings(&mut self, ui: &mut Ui, window: OpenWindow) {
-        let rect = ui
-            .group(|ui| {
-                ui.label("Prescaling");
+    fn render_image_filtering_settings(&mut self, ui: &mut Ui, window: OpenWindow) {
+        ui.group(|ui| {
+            ui.label("Image filtering");
 
-                ui.checkbox(&mut self.config.common.auto_prescale, "Auto-prescale enabled");
-
-                ui.add_enabled_ui(!self.config.common.auto_prescale, |ui| {
-                    let mut add_slider =
-                        |factor: &mut PrescaleFactor, factor_raw: &mut u32, label: &str| {
-                            if ui.add(Slider::new(factor_raw, 1..=16).text(label)).changed()
-                                && let Some(prescale_factor) = NonZeroU32::new(*factor_raw)
-                            {
-                                *factor = prescale_factor.into();
-                            }
-                        };
-
-                    add_slider(
-                        &mut self.config.common.prescale_width,
-                        &mut self.state.prescale_width_raw,
-                        "Width scale",
+            let rect = ui
+                .horizontal(|ui| {
+                    ui.radio_value(
+                        &mut self.config.common.filter_mode,
+                        FilterMode::Nearest,
+                        "Nearest neighbor",
                     );
-                    add_slider(
-                        &mut self.config.common.prescale_height,
-                        &mut self.state.prescale_height_raw,
-                        "Height scale",
+                    ui.radio_value(
+                        &mut self.config.common.filter_mode,
+                        FilterMode::Linear,
+                        "Linear interpolation",
                     );
-                });
-            })
-            .response
-            .interact_rect;
-        if ui.rect_contains_pointer(rect) {
-            self.state.help_text.insert(window, helptext::PRESCALING);
-        }
+                })
+                .response
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(window, helptext::FILTER_MODE);
+            }
+
+            let rect = ui
+                .scope(|ui| {
+                    ui.checkbox(&mut self.config.common.auto_prescale, "Auto-prescaling enabled");
+
+                    ui.add_enabled_ui(!self.config.common.auto_prescale, |ui| {
+                        let mut add_slider =
+                            |factor: &mut PrescaleFactor, factor_raw: &mut u32, label: &str| {
+                                if ui.add(Slider::new(factor_raw, 1..=16).text(label)).changed()
+                                    && let Some(prescale_factor) = NonZeroU32::new(*factor_raw)
+                                {
+                                    *factor = prescale_factor.into();
+                                }
+                            };
+
+                        add_slider(
+                            &mut self.config.common.prescale_width,
+                            &mut self.state.prescale_width_raw,
+                            "Width scale",
+                        );
+                        add_slider(
+                            &mut self.config.common.prescale_height,
+                            &mut self.state.prescale_height_raw,
+                            "Height scale",
+                        );
+                    });
+                })
+                .response
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(window, helptext::PRESCALING);
+            }
+
+            ui.horizontal(|ui| {
+                ui.label("Presets:");
+
+                if ui.button("Sharp bilinear").clicked() {
+                    self.config.common.filter_mode = FilterMode::Linear;
+                    self.config.common.auto_prescale = true;
+                }
+
+                if ui.button("Smooth bilinear").clicked() {
+                    self.config.common.filter_mode = FilterMode::Linear;
+                    self.config.common.auto_prescale = false;
+                    self.config.common.prescale_width = PrescaleFactor::ONE;
+                    self.config.common.prescale_height = PrescaleFactor::ONE;
+
+                    self.state.update_config_derived_fields(&self.config, ui.ctx());
+                }
+
+                if ui.button("Nearest neighbor").clicked() {
+                    self.config.common.filter_mode = FilterMode::Nearest;
+                    self.config.common.auto_prescale = false;
+                    self.config.common.prescale_width = PrescaleFactor::ONE;
+                    self.config.common.prescale_height = PrescaleFactor::ONE;
+
+                    self.state.update_config_derived_fields(&self.config, ui.ctx());
+                }
+            });
+
+            let rect = ui
+                .checkbox(
+                    &mut self.config.common.supersample_minification,
+                    "Supersample when minifying",
+                )
+                .interact_rect;
+            if ui.rect_contains_pointer(rect) {
+                self.state.help_text.insert(window, helptext::SUPERSAMPLE_MINIFICATION);
+            }
+        });
     }
 
     fn render_integer_height_scaling_settings(&mut self, ui: &mut Ui, window: OpenWindow) {
