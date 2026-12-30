@@ -12,7 +12,9 @@ use bincode::{Decode, Encode};
 use genesis_components::cartridge::Cartridge;
 use genesis_components::vdp::BorderSize;
 use genesis_config::GenesisEmulatorConfig;
-use jgenesis_common::frontend::{FiniteF64, FrameSize, Renderer, TimingMode};
+use jgenesis_common::frontend::{
+    FiniteF64, FrameSize, FrameTiming, RenderFrameOptions, Renderer, TimingMode,
+};
 use jgenesis_common::num::{GetBit, U16Ext};
 use jgenesis_proc_macros::PartialClone;
 use sh2_emu::Sh2;
@@ -581,15 +583,11 @@ impl Sega32X {
     pub fn render_frame<R: Renderer>(
         &mut self,
         genesis_vdp: &GenesisVdp,
+        frame_timing: FrameTiming,
+        options: RenderFrameOptions,
         renderer: &mut R,
     ) -> Result<(), R::Err> {
-        let frame_size = genesis_vdp.frame_size();
-        let aspect_ratio = self.config.aspect_ratio.to_pixel_aspect_ratio(
-            self.timing_mode,
-            frame_size,
-            self.config.to_gen_par_params(),
-        );
-        self.bus.vdp.render_frame(genesis_vdp, aspect_ratio, renderer)
+        self.bus.vdp.render_frame(genesis_vdp, frame_timing, options, renderer)
     }
 
     #[must_use]

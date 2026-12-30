@@ -15,8 +15,7 @@ use genesis_config::{
 };
 use jgenesis_common::boxedarray::{Boxed2DWordArray, BoxedColorArray, BoxedWordArray};
 use jgenesis_common::frontend::{
-    Color, CompositeParams, FiniteF64, FrameSize, FrameTiming, RenderFrameOptions, Renderer,
-    SamplesPerColorCycle, TimingMode,
+    Color, FiniteF64, FrameSize, FrameTiming, RenderFrameOptions, Renderer, TimingMode,
 };
 use jgenesis_common::num::{GetBit, U16Ext};
 use std::cmp;
@@ -935,55 +934,46 @@ impl Vdp {
     pub fn render_frame<R: Renderer>(
         &self,
         genesis_vdp: &GenesisVdp,
-        aspect_ratio: Option<FiniteF64>,
+        frame_timing: FrameTiming,
+        options: RenderFrameOptions,
         renderer: &mut R,
     ) -> Result<(), R::Err> {
         if self.state.next_render_buffer == WhichFrameBuffer::Genesis {
-            let target_fps =
-                genesis_components::target_framerate(genesis_vdp, genesis_vdp.timing_mode());
             return renderer.render_frame(
                 genesis_vdp.frame_buffer(),
                 genesis_vdp.frame_size(),
-                FrameTiming::from_average_fps(target_fps),
-                RenderFrameOptions {
-                    pixel_aspect_ratio: aspect_ratio,
-                    composite_params: Some(genesis_vdp.composite_params()),
-                    ..RenderFrameOptions::default()
-                },
+                frame_timing,
+                options,
             );
         }
 
         let h32 = self.state.next_render_buffer == WhichFrameBuffer::ExpandedH32;
         if h32 {
-            self.render_expanded_frame::<true, _>(genesis_vdp, aspect_ratio, renderer)
+            self.render_expanded_frame::<true, _>(genesis_vdp, frame_timing, options, renderer)
         } else {
-            self.render_expanded_frame::<false, _>(genesis_vdp, aspect_ratio, renderer)
+            self.render_expanded_frame::<false, _>(genesis_vdp, frame_timing, options, renderer)
         }
     }
 
     fn render_expanded_frame<const H32: bool, R: Renderer>(
         &self,
         genesis_vdp: &GenesisVdp,
-        mut aspect_ratio: Option<FiniteF64>,
+        frame_timing: FrameTiming,
+        mut options: RenderFrameOptions,
         renderer: &mut R,
     ) -> Result<(), R::Err> {
         let frame_size = self.frame_size(genesis_vdp);
-        aspect_ratio = self.pixel_aspect_ratio(aspect_ratio);
 
-        let target_fps =
-            genesis_components::target_framerate(genesis_vdp, genesis_vdp.timing_mode());
+        options.pixel_aspect_ratio = self.pixel_aspect_ratio(options.pixel_aspect_ratio);
+        if let Some(params) = &mut options.composite_params {
+            params.upscale_factor = 2;
+        }
+
         renderer.render_frame(
             self.expanded_frame_buffer.as_ref(),
             frame_size,
-            FrameTiming::from_average_fps(target_fps),
-            RenderFrameOptions {
-                pixel_aspect_ratio: aspect_ratio,
-                composite_params: Some(CompositeParams {
-                    upscale_factor: 2,
-                    samples_per_color_cycle: SamplesPerColorCycle::Fifteen,
-                }),
-                ..RenderFrameOptions::default()
-            },
+            frame_timing,
+            options,
         )
     }
 

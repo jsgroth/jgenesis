@@ -613,7 +613,7 @@ impl AppState {
                 &self.queued_frame.buffer,
                 self.queued_frame.size,
                 self.queued_frame.frame_timing,
-                self.queued_frame.options,
+                self.queued_frame.options.clone(),
             )
             .expect("Frame render error");
         self.queued_frame.queued = false;

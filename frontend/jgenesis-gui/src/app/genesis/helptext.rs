@@ -141,6 +141,14 @@ pub const RENDER_BORDERS: HelpText = HelpText {
 pub const ENABLED_LAYERS: HelpText =
     HelpText { heading: "Enabled Layers", text: &["Control which layers are rendered."] };
 
+pub const SEGA_CD_LEDS: HelpText = HelpText {
+    heading: "Sega CD LED Display",
+    text: &[
+        "If enabled, show the Sega CD's red and green LED lights in the corner of the window.",
+        "Generally, the red LED means the game is accessing disc while the green LED means the CD drive is ready.",
+    ],
+};
+
 pub const S32X_DARKEN_GEN_COLORS: HelpText = HelpText {
     heading: "Darken Genesis Colors",
     text: &[

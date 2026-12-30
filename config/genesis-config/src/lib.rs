@@ -3,7 +3,7 @@ pub mod cheats;
 use bincode::{Decode, Encode};
 use jgenesis_common::define_controller_inputs;
 use jgenesis_common::frontend::{
-    DisplayInfo, EmulatorConfigTrait, FiniteF64, FrameSize, MappableInputs, TimingMode,
+    DisplayInfo, EmulatorConfigTrait, FiniteF32, FiniteF64, FrameSize, MappableInputs, TimingMode,
 };
 use jgenesis_common::input::Player;
 use jgenesis_proc_macros::{ConfigDisplay, EnumAll, EnumDisplay, EnumFromStr};
@@ -762,6 +762,10 @@ pub struct SegaCdEmulatorConfig {
     pub load_disc_into_ram: bool,
     pub disc_drive_speed: NonZeroU16,
     pub sub_cpu_divider: NonZeroU64,
+    pub render_green_led: bool,
+    pub render_red_led: bool,
+    pub hide_leds_when_off: bool,
+    pub led_opacity: FiniteF32,
     pub pcm_lpf_enabled: bool,
     pub pcm_lpf_cutoff: u32,
     pub apply_genesis_lpf_to_pcm: bool,
@@ -780,6 +784,10 @@ impl Default for SegaCdEmulatorConfig {
             load_disc_into_ram: false,
             disc_drive_speed: NonZeroU16::new(1).unwrap(),
             sub_cpu_divider: NonZeroU64::new(NATIVE_SUB_CPU_DIVIDER).unwrap(),
+            render_green_led: false,
+            render_red_led: false,
+            hide_leds_when_off: false,
+            led_opacity: FiniteF32::ONE,
             pcm_lpf_enabled: true,
             pcm_lpf_cutoff: DEFAULT_PCM_LPF_CUTOFF,
             apply_genesis_lpf_to_pcm: false,

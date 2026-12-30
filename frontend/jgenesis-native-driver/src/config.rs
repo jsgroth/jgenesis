@@ -380,6 +380,11 @@ impl AppConfigExt for AppConfig {
                     load_disc_into_ram: self.sega_cd.load_disc_into_ram,
                     disc_drive_speed: self.sega_cd.disc_drive_speed,
                     sub_cpu_divider: self.sega_cd.sub_cpu_divider,
+                    render_green_led: self.sega_cd.render_green_led,
+                    render_red_led: self.sega_cd.render_red_led,
+                    hide_leds_when_off: self.sega_cd.hide_leds_when_off,
+                    led_opacity: FiniteF32::try_from(self.sega_cd.led_opacity)
+                        .unwrap_or(FiniteF32::ONE),
                     pcm_lpf_enabled: self.sega_cd.pcm_lpf_enabled,
                     pcm_lpf_cutoff: self.sega_cd.pcm_lpf_cutoff,
                     apply_genesis_lpf_to_pcm: self.sega_cd.apply_genesis_lpf_to_pcm,

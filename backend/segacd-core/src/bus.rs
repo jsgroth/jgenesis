@@ -844,6 +844,14 @@ impl SegaCdBus {
         self.disc_drive.cdd_mut()
     }
 
+    pub fn led_red(&self) -> bool {
+        self.registers.led_red
+    }
+
+    pub fn led_green(&self) -> bool {
+        self.registers.led_green
+    }
+
     pub fn reload_config(&mut self, config: &GenesisEmulatorConfig) {
         self.forced_region = config.forced_region;
         self.enable_ram_cartridge = config.sega_cd.enable_ram_cartridge;

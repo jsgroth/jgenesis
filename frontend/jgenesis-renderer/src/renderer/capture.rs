@@ -311,7 +311,7 @@ pub struct EmulatorCapturingShaderArgs<'a> {
     pub render_pipeline_layout: &'a wgpu::PipelineLayout,
     pub frame_size: FrameSize,
     pub config: &'a RendererConfig,
-    pub options: RenderFrameOptions,
+    pub options: &'a RenderFrameOptions,
     pub multisample: bool,
 }
 

@@ -1,4 +1,5 @@
 mod capture;
+mod led;
 mod ntsc;
 mod shaders;
 
@@ -7,6 +8,7 @@ use crate::config::{FrameRotation, PreprocessShader, RendererConfig, VSyncMode};
 use crate::renderer::capture::{
     CaptureState, ConsoleCapturingShader, EmulatorCapturingShader, EmulatorCapturingShaderArgs,
 };
+use crate::renderer::led::LedPipeline;
 use crate::renderer::ntsc::{NtscShader, NtscShaderVariant};
 use crate::renderer::shaders::{
     BlurShader, ColorCorrectionShader, FrameBlendShader, PrescaleShader, UpscaleShader,
@@ -80,7 +82,7 @@ const VERTICES: [Vertex; 4] = [
 
 trait PipelineShader {
     #[allow(unused_variables)]
-    fn prepare(&mut self, device: &wgpu::Device, options: RenderFrameOptions) {}
+    fn prepare(&mut self, device: &wgpu::Device, options: &RenderFrameOptions) {}
 
     fn draw(&mut self, encoder: &mut wgpu::CommandEncoder);
 
@@ -135,6 +137,7 @@ struct RenderingPipeline {
     vertex_buffer: wgpu::Buffer,
     render_bind_group: Arc<wgpu::BindGroup>,
     render_pipeline: wgpu::RenderPipeline,
+    led_pipeline: Option<LedPipeline>,
     multisample_output: Option<wgpu::Texture>,
 }
 
@@ -151,7 +154,7 @@ impl RenderingPipeline {
         shaders: &Shaders,
         window_size: WindowSize,
         frame_size: FrameSize,
-        options: RenderFrameOptions,
+        options: &RenderFrameOptions,
         surface_config: &wgpu::SurfaceConfiguration,
         renderer_config: RendererConfig,
         mut capture_state: Option<&mut CaptureState>,
@@ -440,6 +443,10 @@ impl RenderingPipeline {
             display_area,
         );
 
+        let leds_present = !options.leds.is_empty();
+        let led_pipeline =
+            leds_present.then(|| LedPipeline::new(device, shaders, surface_config, multisample));
+
         // Video capture (emulator)
         // Fine to add to shader pipeline here because the capture shader's "output" texture is just its input
         if let Some(capture_state) = capture_state
@@ -472,6 +479,7 @@ impl RenderingPipeline {
             vertex_buffer,
             render_bind_group,
             render_pipeline,
+            led_pipeline,
             multisample_output,
         }
     }
@@ -488,6 +496,53 @@ impl RenderingPipeline {
         #[cfg(feature = "ttf")] modal_renderer: &mut ttf::ModalRenderer,
         frame_time_tracker: &mut FrameTimeTracker,
     ) -> Result<RenderResult, RendererError> {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.input_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytemuck::cast_slice(frame_buffer),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.frame_size.width * 4),
+                rows_per_image: Some(self.frame_size.height),
+            },
+            self.input_texture.size(),
+        );
+
+        for shader in &mut self.shader_pipeline {
+            shader.prepare(device, &options);
+        }
+
+        let mut encoder = device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: "encoder".into() });
+
+        for shader in &mut self.shader_pipeline {
+            shader.draw(&mut encoder);
+        }
+
+        let led_vertex_buffer = self
+            .led_pipeline
+            .as_mut()
+            .map(|led_pipeline| led_pipeline.prepare(&options.leds, device));
+
+        #[cfg(feature = "ttf")]
+        let ttf_multisampled = match self.multisample_output {
+            Some(_) => ttf::Multisampled::Yes,
+            None => ttf::Multisampled::No,
+        };
+
+        #[cfg(feature = "ttf")]
+        let modal_vertex_buffer = modal_renderer.prepare_modals(
+            device,
+            queue,
+            ttf_multisampled,
+            surface_config.width,
+            surface_config.height,
+        )?;
+
         let mut suboptimal_surface = false;
         let output = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
@@ -509,48 +564,6 @@ impl RenderingPipeline {
                 return Err(RendererError::WgpuSurfaceLost);
             }
         };
-
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.input_texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            bytemuck::cast_slice(frame_buffer),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(self.frame_size.width * 4),
-                rows_per_image: Some(self.frame_size.height),
-            },
-            self.input_texture.size(),
-        );
-
-        for shader in &mut self.shader_pipeline {
-            shader.prepare(device, options);
-        }
-
-        let mut encoder = device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: "encoder".into() });
-
-        for shader in &mut self.shader_pipeline {
-            shader.draw(&mut encoder);
-        }
-
-        #[cfg(feature = "ttf")]
-        let ttf_multisampled = match self.multisample_output {
-            Some(_) => ttf::Multisampled::Yes,
-            None => ttf::Multisampled::No,
-        };
-
-        #[cfg(feature = "ttf")]
-        let modal_vertex_buffer = modal_renderer.prepare_modals(
-            device,
-            queue,
-            ttf_multisampled,
-            surface_config.width,
-            surface_config.height,
-        )?;
 
         let surface_output_view =
             output.texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -588,6 +601,12 @@ impl RenderingPipeline {
             if let Some(modal_vertex_buffer) = &modal_vertex_buffer {
                 modal_renderer.render(ttf_multisampled, modal_vertex_buffer, &mut render_pass)?;
             }
+
+            if let Some(led_pipeline) = &self.led_pipeline
+                && let Some(led_vertex_buffer) = led_vertex_buffer
+            {
+                led_pipeline.draw(led_vertex_buffer, &mut render_pass);
+            }
         }
 
         queue.submit(iter::once(encoder.finish()));
@@ -602,7 +621,7 @@ impl RenderingPipeline {
 fn create_render_vertex_buffer(
     device: &wgpu::Device,
     renderer_config: &RendererConfig,
-    options: RenderFrameOptions,
+    options: &RenderFrameOptions,
     window_size: WindowSize,
     display_area: DisplayArea,
 ) -> wgpu::Buffer {
@@ -818,6 +837,7 @@ pub enum RendererError {
 
 struct Shaders {
     render: wgpu::ShaderModule,
+    led: wgpu::ShaderModule,
     prescale: wgpu::ShaderModule,
     identity: wgpu::ShaderModule,
     hblur: wgpu::ShaderModule,
@@ -832,6 +852,7 @@ struct Shaders {
 impl Shaders {
     fn create(device: &wgpu::Device) -> Self {
         let render = device.create_shader_module(wgpu::include_wgsl!("wgsl/render.wgsl"));
+        let led = device.create_shader_module(wgpu::include_wgsl!("wgsl/led.wgsl"));
         let prescale = device.create_shader_module(wgpu::include_wgsl!("wgsl/prescale.wgsl"));
         let identity = device.create_shader_module(wgpu::include_wgsl!("wgsl/identity.wgsl"));
         let hblur = device.create_shader_module(wgpu::include_wgsl!("wgsl/hblur.wgsl"));
@@ -847,6 +868,7 @@ impl Shaders {
 
         Self {
             render,
+            led,
             prescale,
             identity,
             hblur,
@@ -894,8 +916,10 @@ impl RenderingPipelines {
         options: RenderFrameOptions,
         create_fn: impl FnOnce() -> RenderingPipeline,
     ) -> &mut RenderingPipeline {
-        let pipeline =
-            self.pipelines.entry(PipelineKey::new(frame_size, options)).or_insert_with(create_fn);
+        let pipeline = self
+            .pipelines
+            .entry(PipelineKey::new(frame_size, options.clone()))
+            .or_insert_with(create_fn);
 
         self.last_display_info = Some(DisplayInfo {
             frame_size,
@@ -1424,7 +1448,7 @@ impl<Window> Renderer for WgpuRenderer<Window> {
             }
         }
 
-        let pipeline = self.pipelines.get_or_insert(frame_size, frame_timing, options, || {
+        let pipeline = self.pipelines.get_or_insert(frame_size, frame_timing, options.clone(), || {
             log::info!(
                 "Creating render pipeline for frame size {frame_size:?} and pixel aspect ratio {}",
                 pixel_aspect_ratio_display(options.pixel_aspect_ratio)
@@ -1435,7 +1459,7 @@ impl<Window> Renderer for WgpuRenderer<Window> {
                 &self.shaders,
                 self.window_size,
                 frame_size,
-                options,
+                &options,
                 &self.surface_config,
                 self.renderer_config,
                 self.capture_state.as_mut(),

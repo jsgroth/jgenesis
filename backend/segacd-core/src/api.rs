@@ -13,7 +13,7 @@ use cdrom::reader::CdRom;
 use genesis_components::cartridge::GenesisRegionExt;
 use genesis_config::GenesisEmulatorConfig;
 use genesis_config::GenesisRegion;
-use jgenesis_common::frontend::{PartialClone, TimingMode};
+use jgenesis_common::frontend::{Color, PartialClone, TimingMode};
 use jgenesis_common::num::U16Ext;
 use m68000_emu::M68000;
 use std::fmt::Debug;
@@ -288,6 +288,35 @@ impl SegaCd {
     #[must_use]
     pub fn has_six_button_incompatible_game(&self) -> bool {
         self.six_button_incompatible_game
+    }
+
+    #[must_use]
+    pub fn render_leds(&self) -> Vec<Color> {
+        const ON_RGB: u8 = 255;
+        const OFF_RGB: u8 = 30;
+
+        if !self.config.sega_cd.render_green_led && !self.config.sega_cd.render_red_led {
+            return vec![];
+        }
+
+        let mut leds = Vec::new();
+
+        let led_opacity = self.config.sega_cd.led_opacity.get().clamp(0.0, 1.0);
+        let on_alpha = (255.0 * led_opacity).round() as u8;
+        let off_alpha = if !self.config.sega_cd.hide_leds_when_off { on_alpha } else { 0 };
+
+        if self.config.sega_cd.render_green_led {
+            let (g, a) =
+                if self.bus.led_green() { (ON_RGB, on_alpha) } else { (OFF_RGB, off_alpha) };
+            leds.push(Color::rgba(0, g, 0, a));
+        }
+
+        if self.config.sega_cd.render_red_led {
+            let (r, a) = if self.bus.led_red() { (ON_RGB, on_alpha) } else { (OFF_RGB, off_alpha) };
+            leds.push(Color::rgba(r, 0, 0, a));
+        }
+
+        leds
     }
 
     pub fn take_backup_ram_dirty(&mut self) -> bool {

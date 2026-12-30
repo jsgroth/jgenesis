@@ -452,7 +452,7 @@ impl NtscShader {
 }
 
 impl PipelineShader for NtscShader {
-    fn prepare(&mut self, device: &wgpu::Device, options: RenderFrameOptions) {
+    fn prepare(&mut self, device: &wgpu::Device, options: &RenderFrameOptions) {
         let immediate_params =
             options.ntsc_per_frame_params.map_or(ImmediateParams::ZERO, |per_frame_params| {
                 let samples_per_color_cycle: u64 = self.samples_per_color_cycle.into();

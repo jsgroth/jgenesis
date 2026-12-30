@@ -10,6 +10,7 @@ use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 use std::hash::Hash;
 use std::num::NonZeroU8;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[repr(C)]
@@ -171,7 +172,7 @@ pub struct NtscPerFrameParams {
 }
 
 /// Rendering options that are not required to be explicitly specified, unlike frame size
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RenderFrameOptions {
     /// Pixel aspect ratio, width/height
     /// If Some, the renderer will display and center the frame in the largest possible area that
@@ -189,6 +190,8 @@ pub struct RenderFrameOptions {
     pub emulate_nes_ntsc_output: bool,
     /// How the NTSC shader should shift color carrier phase per frame and per line, if desired
     pub ntsc_per_frame_params: Option<NtscPerFrameParams>,
+    /// If non-empty, render LED lights in the window, using alpha for opacity
+    pub leds: Arc<[Color]>,
 }
 
 /// [`RenderFrameOptions`] excluding per-frame parameters
@@ -199,6 +202,7 @@ pub struct RenderFrameOptionsHashable {
     pub frame_blending: bool,
     pub composite_params: Option<CompositeParams>,
     pub emulate_nes_ntsc_output: bool,
+    pub leds_present: bool,
 }
 
 impl RenderFrameOptions {
@@ -215,6 +219,7 @@ impl RenderFrameOptions {
             frame_blending: self.frame_blending,
             composite_params: self.composite_params,
             emulate_nes_ntsc_output: self.emulate_nes_ntsc_output,
+            leds_present: !self.leds.is_empty(),
         }
     }
 }

@@ -11,7 +11,7 @@ use genesis_config::{GenesisAspectRatio, GenesisRegion, Opn2BusyBehavior, S32XPw
 use genesis_config::{PcmInterpolation, S32XColorTint};
 use genesis_config::{S32XVideoOut, S32XVoidColorType};
 use jgenesis_native_config::AppConfig;
-use jgenesis_native_config::genesis::Sega32XAppConfig;
+use jgenesis_native_config::genesis::{Sega32XAppConfig, SegaCdAppConfig};
 use rfd::FileDialog;
 use std::num::{NonZeroU16, NonZeroU64};
 use std::path::PathBuf;
@@ -268,11 +268,12 @@ impl App {
                 }
 
                 ui.add_space(5.0);
-
                 self.render_enabled_layers_setting(ui, WINDOW);
 
                 ui.add_space(5.0);
+                self.render_scd_led_settings(ui, WINDOW);
 
+                ui.add_space(5.0);
                 self.render_32x_video_settings(ui, WINDOW);
             });
 
@@ -379,6 +380,40 @@ impl App {
             .interact_rect;
         if ui.rect_contains_pointer(rect) {
             self.state.help_text.insert(window, helptext::ENABLED_LAYERS);
+        }
+    }
+
+    fn render_scd_led_settings(&mut self, ui: &mut Ui, window: OpenWindow) {
+        let rect = ui
+            .group(|ui| {
+                ui.label("Sega CD LED display");
+
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.config.sega_cd.render_red_led, "Show red LED");
+                    ui.checkbox(&mut self.config.sega_cd.render_green_led, "Show green LED");
+                });
+
+                ui.checkbox(&mut self.config.sega_cd.hide_leds_when_off, "Hide LEDs when off");
+
+                ui.horizontal(|ui| {
+                    ui.label("Opacity");
+
+                    ui.add(
+                        Slider::new(&mut self.config.sega_cd.led_opacity, 0.0..=1.0)
+                            .step_by(0.1)
+                            .custom_formatter(|value, _| format!("{value:.1}")),
+                    );
+
+                    if ui.button("Default").clicked() {
+                        self.config.sega_cd.led_opacity = SegaCdAppConfig::default().led_opacity;
+                    }
+                });
+            })
+            .response
+            .interact_rect;
+
+        if ui.rect_contains_pointer(rect) {
+            self.state.help_text.insert(window, helptext::SEGA_CD_LEDS);
         }
     }
 

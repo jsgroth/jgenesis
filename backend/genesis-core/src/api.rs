@@ -9,7 +9,7 @@ use crate::bus::debug::{Debug68000Bus, DebugZ80Bus};
 use bincode::{Decode, Encode};
 use cdrom::reader::CdRom;
 use genesis_components::cartridge::Cartridge;
-use genesis_components::vdp::{Vdp, VdpTickEffect};
+use genesis_components::vdp::VdpTickEffect;
 use genesis_config::{
     GenesisAspectRatio, GenesisButton, GenesisEmulatorConfig, GenesisInputs, GenesisRegion,
 };
@@ -214,11 +214,35 @@ impl GenesisEmulator {
     }
 
     fn render_frame<R: Renderer>(&mut self, renderer: &mut R) -> Result<(), R::Err> {
+        let frame_timing = FrameTiming::from_average_fps(genesis_components::target_framerate(
+            &self.bus.vdp,
+            self.timing_mode,
+        ));
+
+        let aspect_ratio = self.config.aspect_ratio.to_pixel_aspect_ratio(
+            self.timing_mode,
+            self.bus.vdp.frame_size(),
+            self.config.to_gen_par_params(),
+        );
+        let leds = self.bus.sega_cd.as_ref().map(SegaCd::render_leds).unwrap_or(vec![]);
+
+        let options = RenderFrameOptions {
+            pixel_aspect_ratio: aspect_ratio,
+            composite_params: Some(self.bus.vdp.composite_params()),
+            leds: leds.into(),
+            ..RenderFrameOptions::default()
+        };
+
         match &mut self.bus.sega_32x {
             Some(sega_32x) if sega_32x.adapter_enabled() => {
-                sega_32x.render_frame(&self.bus.vdp, renderer)
+                sega_32x.render_frame(&self.bus.vdp, frame_timing, options, renderer)
             }
-            _ => render_frame(self.timing_mode, &self.bus.vdp, &self.config, renderer),
+            _ => renderer.render_frame(
+                self.bus.vdp.frame_buffer(),
+                self.bus.vdp.frame_size(),
+                frame_timing,
+                options,
+            ),
         }
     }
 
@@ -356,32 +380,6 @@ impl GenesisEmulator {
             Some(debugger),
         )
     }
-}
-
-fn render_frame<R: Renderer>(
-    timing_mode: TimingMode,
-    vdp: &Vdp,
-    config: &GenesisEmulatorConfig,
-    renderer: &mut R,
-) -> Result<(), R::Err> {
-    let frame_size = vdp.frame_size();
-    let pixel_aspect_ratio = config.aspect_ratio.to_pixel_aspect_ratio(
-        timing_mode,
-        frame_size,
-        config.to_gen_par_params(),
-    );
-    let target_fps = genesis_components::target_framerate(vdp, timing_mode);
-
-    renderer.render_frame(
-        vdp.frame_buffer(),
-        frame_size,
-        FrameTiming::from_average_fps(target_fps),
-        RenderFrameOptions {
-            pixel_aspect_ratio,
-            composite_params: Some(vdp.composite_params()),
-            ..RenderFrameOptions::default()
-        },
-    )
 }
 
 impl EmulatorTrait for GenesisEmulator {
