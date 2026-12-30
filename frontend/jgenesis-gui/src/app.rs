@@ -13,16 +13,21 @@ mod smsgg;
 mod snes;
 mod widgets;
 
+pub use romlist::new_game_paths;
+
+pub(crate) use input::GenericButton;
+
+use crate::app::capture::CaptureAppState;
 use crate::app::cheats::{CheatConsole, CheatWindowState};
 use crate::app::genesis::{GenesisVolumeState, S32XPriorityState};
 use crate::app::input::InputMappingSet;
+use crate::app::inputcollect::InputCollectionState;
 use crate::app::nes::{NesPaletteState, OverscanState};
+use crate::app::pce::PceVolumeState;
 use crate::app::romlist::{RomListThreadHandle, RomMetadata};
 use crate::app::snes::HandledError;
 use crate::app::widgets::RenderErrorEffect;
-use crate::emurunner::{
-    EmuRunnerCommand, EmuRunnerStatus, EmulatorRunInput, GuiEmulatorRunnerHandle,
-};
+use cdrom::reader::CdRomFileFormat;
 use egui::{
     Align, Button, CentralPanel, Color32, Context, Key, KeyboardShortcut, LayerId, Layout,
     Modifiers, Order, Panel, TextEdit, ThemePreference, Ui, UiKind, Vec2, ViewportCommand, Widget,
@@ -30,9 +35,15 @@ use egui::{
 };
 use egui_extras::{Column, TableBuilder};
 use emath::Pos2;
+use gui_emulator_runner::{
+    EmuRunnerCommand, EmuRunnerStatus, EmulatorRunInput, GuiEmulatorRunnerHandle,
+};
+use jgenesis_native_config::ActiveCheats;
 use jgenesis_native_config::paths::{ConfigDirType, ConfigDirs};
 use jgenesis_native_config::{AppConfig, EguiTheme, ListFilters, RecentOpen, RomSearchDirectory};
+use jgenesis_native_driver::config::GamePaths;
 use jgenesis_native_driver::extensions::Console;
+use jgenesis_native_driver::input::Joysticks;
 use jgenesis_native_driver::{NativeEmulatorError, SdlSubsystems, extensions, m3u};
 use nes_config::NesPalette;
 use rfd::FileDialog;
@@ -44,17 +55,6 @@ use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use time::{OffsetDateTime, UtcOffset, format_description};
-
-pub use romlist::new_game_paths;
-
-use crate::app::capture::CaptureAppState;
-use crate::app::inputcollect::InputCollectionState;
-use crate::app::pce::PceVolumeState;
-use cdrom::reader::CdRomFileFormat;
-pub(crate) use cheats::ActiveCheats;
-pub(crate) use input::GenericButton;
-use jgenesis_native_driver::config::GamePaths;
-use jgenesis_native_driver::input::Joysticks;
 
 const RESERVED_HELP_TEXT_HEIGHT: f32 = 150.0;
 

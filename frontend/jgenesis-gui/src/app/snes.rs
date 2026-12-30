@@ -2,8 +2,8 @@ mod helptext;
 
 use crate::app::widgets::{BiosErrorStrings, RenderErrorEffect};
 use crate::app::{App, Console, OpenWindow, widgets};
-use crate::emurunner::EmuRunnerStatus;
 use egui::{Context, Grid, Ui, Window};
+use gui_emulator_runner::EmuRunnerStatus;
 use jgenesis_common::frontend::TimingMode;
 use jgenesis_native_config::snes::SnesAppConfig;
 use jgenesis_proc_macros::EnumAll;

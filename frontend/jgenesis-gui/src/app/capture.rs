@@ -1,7 +1,7 @@
 use crate::app::{App, OpenWindow};
-use crate::emurunner::{EmuRunnerCommand, EmuRunnerStatus};
 use directories::UserDirs;
 use egui::{Color32, Context, Slider, Ui, Window};
+use gui_emulator_runner::{EmuRunnerCommand, EmuRunnerStatus};
 use jgenesis_native_driver::{
     AudioCaptureFormat, CaptureType, VideoCaptureCodec, VideoCaptureCodecType,
 };

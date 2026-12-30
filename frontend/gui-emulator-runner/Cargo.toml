@@ -1,0 +1,24 @@
+[package]
+name = "gui-emulator-runner"
+edition = "2024"
+version.workspace = true
+
+[dependencies]
+jgenesis-proc-macros = { workspace = true }
+
+genesis-config = { workspace = true }
+smsgg-config = { workspace = true }
+
+genesis-core = { workspace = true }
+smsgg-core = { workspace = true }
+
+jgenesis-native-config = { workspace = true }
+jgenesis-native-driver = { workspace = true }
+jgenesis-renderer = { workspace = true }
+
+egui = { workspace = true }
+log = { workspace = true }
+sdl3 = { workspace = true }
+
+[lints]
+workspace = true

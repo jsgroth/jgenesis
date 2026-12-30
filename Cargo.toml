@@ -127,6 +127,7 @@ ym-opll = { path = "backend/ym-opll" }
 # Workspace frontend libraries
 egui-sdl3-wgpu = { path = "frontend/egui-sdl3-wgpu" }
 egui-wgpu = { path = "frontend/egui-wgpu-fork" }
+gui-emulator-runner = { path = "frontend/gui-emulator-runner" }
 jgenesis-debugger-frontend = { path = "frontend/jgenesis-debugger-frontend" }
 jgenesis-native-config = { path = "frontend/jgenesis-native-config" }
 jgenesis-native-driver = { path = "frontend/jgenesis-native-driver" }

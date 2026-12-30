@@ -1,7 +1,6 @@
-use crate::app::ActiveCheats;
 use genesis_config::cheats::GenesisCheats;
 use genesis_core::api::GenesisHardware;
-use jgenesis_native_config::AppConfig;
+use jgenesis_native_config::{ActiveCheats, AppConfig};
 use jgenesis_native_driver::config::{AppConfigExt, GamePaths};
 use jgenesis_native_driver::extensions::Console;
 use jgenesis_native_driver::{
@@ -40,6 +39,8 @@ pub enum EmuRunnerStatus {
 }
 
 impl EmuRunnerStatus {
+    #[inline]
+    #[must_use]
     pub fn is_running(self) -> bool {
         matches!(
             self,
@@ -57,6 +58,8 @@ impl EmuRunnerStatus {
         )
     }
 
+    #[inline]
+    #[must_use]
     pub fn is_running_genesis(self) -> bool {
         matches!(
             self,
@@ -64,18 +67,26 @@ impl EmuRunnerStatus {
         )
     }
 
+    #[inline]
+    #[must_use]
     pub fn is_running_smsgg(self) -> bool {
         matches!(self, Self::RunningSms | Self::RunningGameGear)
     }
 
+    #[inline]
+    #[must_use]
     pub fn is_running_handheld(self) -> bool {
         matches!(self, Self::RunningGameGear | Self::RunningGameBoy | Self::RunningGba)
     }
 
+    #[inline]
+    #[must_use]
     pub fn is_running_disc_based(self) -> bool {
         matches!(self, Self::RunningSegaCd | Self::RunningSegaCd32X | Self::RunningPcEngine)
     }
 
+    #[inline]
+    #[must_use]
     pub fn running_console(self) -> Option<Console> {
         match self {
             Self::RunningSms => Some(Console::MasterSystem),
@@ -99,6 +110,7 @@ trait ConsoleExt {
 }
 
 impl ConsoleExt for Console {
+    #[inline]
     fn running_status(self) -> EmuRunnerStatus {
         match self {
             Self::MasterSystem | Self::Sg1000 => EmuRunnerStatus::RunningSms,

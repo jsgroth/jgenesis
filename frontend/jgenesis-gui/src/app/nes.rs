@@ -2,7 +2,6 @@ mod helptext;
 
 use crate::app::widgets::NumericTextEdit;
 use crate::app::{App, OpenWindow, widgets};
-use crate::emurunner::EmuRunnerStatus;
 use egui::emath::Align;
 use egui::epaint::Color32;
 use egui::epaint::ImageDelta;
@@ -12,6 +11,7 @@ use egui::{
     Window,
 };
 use emath::Vec2;
+use gui_emulator_runner::EmuRunnerStatus;
 use jgenesis_common::frontend::TimingMode;
 use nes_config::palettes::PaletteGenerationArgs;
 use nes_config::{NesAspectRatio, NesAudioResampler, NesPalette, Overscan, PaletteLoadError};

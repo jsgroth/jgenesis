@@ -7,39 +7,13 @@ use egui::{
 use egui_extras::{Column, TableBuilder};
 use genesis_config::cheats::{GenesisCheat, GenesisCheatCodeType, GenesisCheats};
 use jgenesis_common::cheats::ByteCheatCodeU16Address;
+use jgenesis_native_config::ActiveCheats;
 use jgenesis_native_driver::extensions::Console;
 use serde::Serialize;
 use smsgg_config::cheats::{SmsGgCheat, SmsGgCheatCodeType, SmsGgCheats};
 use std::borrow::Cow;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ActiveCheats {
-    None,
-    SmsGg(SmsGgCheats),
-    Genesis(GenesisCheats),
-}
-
-impl ActiveCheats {
-    pub fn genesis_or_default(&self) -> &GenesisCheats {
-        static DEFAULT: LazyLock<GenesisCheats> = LazyLock::new(GenesisCheats::default);
-
-        match self {
-            Self::Genesis(cheats) => cheats,
-            _ => &DEFAULT,
-        }
-    }
-
-    pub fn smsgg_or_default(&self) -> &SmsGgCheats {
-        static DEFAULT: LazyLock<SmsGgCheats> = LazyLock::new(SmsGgCheats::default);
-
-        match self {
-            Self::SmsGg(cheats) => cheats,
-            _ => &DEFAULT,
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct CheatState {

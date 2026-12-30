@@ -43,6 +43,7 @@ jgenesis-native-config = { workspace = true}
 jgenesis-native-driver = { workspace = true }
 jgenesis-renderer = { workspace = true }
 egui-sdl3-wgpu = { workspace = true }
+gui-emulator-runner = { workspace = true }
 
 anyhow = { workspace = true }
 clap = { workspace = true }

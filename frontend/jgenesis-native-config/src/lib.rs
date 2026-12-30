@@ -21,10 +21,13 @@ use crate::nes::NesAppConfig;
 use crate::pce::PcEngineAppConfig;
 use crate::smsgg::SmsGgAppConfig;
 use crate::snes::SnesAppConfig;
+use genesis_config::cheats::GenesisCheats;
 use jgenesis_proc_macros::{EnumDisplay, deserialize_default_on_error};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use smsgg_config::cheats::SmsGgCheats;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::{fs, io};
 use thiserror::Error;
 
@@ -387,6 +390,35 @@ impl Default for AppConfig {
             egui_theme: EguiTheme::default(),
             gui_window_width: DEFAULT_GUI_WIDTH,
             gui_window_height: DEFAULT_GUI_HEIGHT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActiveCheats {
+    None,
+    SmsGg(SmsGgCheats),
+    Genesis(GenesisCheats),
+}
+
+impl ActiveCheats {
+    #[must_use]
+    pub fn genesis_or_default(&self) -> &GenesisCheats {
+        static DEFAULT: LazyLock<GenesisCheats> = LazyLock::new(GenesisCheats::default);
+
+        match self {
+            Self::Genesis(cheats) => cheats,
+            _ => &DEFAULT,
+        }
+    }
+
+    #[must_use]
+    pub fn smsgg_or_default(&self) -> &SmsGgCheats {
+        static DEFAULT: LazyLock<SmsGgCheats> = LazyLock::new(SmsGgCheats::default);
+
+        match self {
+            Self::SmsGg(cheats) => cheats,
+            _ => &DEFAULT,
         }
     }
 }

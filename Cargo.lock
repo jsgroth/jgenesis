@@ -1825,6 +1825,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui-emulator-runner"
+version = "0.15.1"
+dependencies = [
+ "egui",
+ "genesis-config",
+ "genesis-core",
+ "jgenesis-native-config",
+ "jgenesis-native-driver",
+ "jgenesis-proc-macros",
+ "jgenesis-renderer",
+ "log",
+ "sdl3",
+ "smsgg-config",
+ "smsgg-core",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2129,6 +2146,7 @@ dependencies = [
  "genesis-components",
  "genesis-config",
  "genesis-core",
+ "gui-emulator-runner",
  "image",
  "jgenesis-common",
  "jgenesis-native-config",
