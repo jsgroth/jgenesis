@@ -45,7 +45,8 @@ impl CreatableEmulator for GameBoyEmulator {
             GameBoyEmulator::create(input.input, boot_roms, config.emulator_config, save_writer)?;
 
         let rom_title = file_name_no_ext(&input.rom_path)?;
-        let window_title = format!("gb - {rom_title}");
+        let console_str = if emulator.is_cgb_mode() { "gbc" } else { "gb" };
+        let window_title = format!("{console_str} - {rom_title}");
 
         Ok(CreatedEmulator { emulator, window_title })
     }
