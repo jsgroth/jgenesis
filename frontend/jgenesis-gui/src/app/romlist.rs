@@ -103,7 +103,7 @@ pub fn build(rom_search_dirs: &[RomSearchDirectory]) -> Vec<RomMetadata> {
         search_dir(&search_path, rom_search_dir.recursive, &mut searched, &mut metadata);
     }
 
-    // Remove any files that are referenced in .cue files
+    // Remove any .bin files that are referenced in .cue files
     let cd_bin_file_names = metadata
         .iter()
         .filter(|metadata| extensions::from_path(&metadata.full_path).as_deref() == Some("cue"))
@@ -113,8 +113,9 @@ pub fn build(rom_search_dirs: &[RomSearchDirectory]) -> Vec<RomMetadata> {
             let cue_directory = path.parent()?;
             let cue_contents = fs::read_to_string(path).ok()?;
 
-            let file_paths = parse_bin_file_names(&cue_contents)
+            let file_paths = parse_bin_wav_file_names(&cue_contents)
                 .map(|file_name| cue_directory.join(file_name))
+                .filter(|file_path| extensions::from_path(file_path).as_deref() == Some("bin"))
                 .collect::<Vec<_>>();
             Some(file_paths)
         })
@@ -179,15 +180,16 @@ fn cuebin_file_size(cue_path: &Path) -> io::Result<u64> {
     let cue_directory =
         Path::new(cue_path).parent().expect("Valid file should always have a parent dir");
 
-    let unique_file_names = parse_bin_file_names(&cue_contents).collect::<HashSet<_>>();
+    let unique_file_names = parse_bin_wav_file_names(&cue_contents).collect::<HashSet<_>>();
 
-    unique_file_names
+    let total_size = unique_file_names
         .iter()
         .map(|file_name| {
             let full_path = cue_directory.join(file_name);
-            fs::metadata(full_path).map(|metadata| metadata.len())
+            fs::metadata(full_path).map(|metadata| metadata.len()).unwrap_or(0)
         })
-        .sum()
+        .sum();
+    Ok(total_size)
 }
 
 fn m3u_file_size(m3u_path: &Path) -> io::Result<u64> {
@@ -197,10 +199,10 @@ fn m3u_file_size(m3u_path: &Path) -> io::Result<u64> {
     for entry in entries {
         match entry.extension().and_then(OsStr::to_str) {
             Some("cue") => {
-                total_size += cuebin_file_size(&entry)?;
+                total_size += cuebin_file_size(&entry).unwrap_or(0);
             }
             _ => {
-                total_size += fs::metadata(&entry)?.len();
+                total_size += fs::metadata(&entry).map(|metadata| metadata.len()).unwrap_or(0);
             }
         }
     }
@@ -208,9 +210,9 @@ fn m3u_file_size(m3u_path: &Path) -> io::Result<u64> {
     Ok(total_size)
 }
 
-fn parse_bin_file_names(cue_contents: &str) -> impl Iterator<Item = &str> {
+fn parse_bin_wav_file_names(cue_contents: &str) -> impl Iterator<Item = &str> {
     static LINE_RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"FILE "(.*)" BINARY"#).unwrap());
+        LazyLock::new(|| Regex::new(r#"FILE "(.*)" (?:BINARY|WAVE)"#).unwrap());
 
     cue_contents
         .lines()
